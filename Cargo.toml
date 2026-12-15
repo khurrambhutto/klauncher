@@ -3,12 +3,21 @@ name = "klauncher"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
+description = "Native Linux application launcher"
+authors = ["Khurram Bhutto <khurrambhutto071@gmail.com>"]
+homepage = "https://github.com/khurrambhutto/klauncher"
+repository = "https://github.com/khurrambhutto/klauncher"
+readme = "README.md"
+license = "MIT"
 
 [dependencies]
 accesskit = "=0.24.1"
 anyhow = "1"
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
 async-channel = "2"
+async-io = "2"
 env_logger = "0.11"
+futures-util = "0.3"
 gio = "=0.18.4"
 gpui = { git = "https://github.com/zed-industries/zed", rev = "e5bdd01cd819d6348ae764e69218adfee3d7edab" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "e5bdd01cd819d6348ae764e69218adfee3d7edab", default-features = false, features = ["wayland", "x11"] }
@@ -22,3 +31,58 @@ debug = 1
 
 [profile.dev.package."*"]
 debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.deb]
+section = "utils"
+priority = "optional"
+# GPUI loads Vulkan at run time, and launching uses the gio command.
+depends = "$auto, libglib2.0-bin, libvulkan1"
+extended-description = """\
+Search and open applications from the keyboard. The first run sets up the \
+Alt+Space shortcut and starts klauncher at login."""
+assets = [
+    ["target/release/klauncher", "usr/bin/klauncher", "755"],
+    ["packaging/io.github.khurrambhutto.klauncher.desktop", "usr/share/applications/io.github.khurrambhutto.klauncher.desktop", "644"],
+    ["packaging/io.github.khurrambhutto.klauncher.metainfo.xml", "usr/share/metainfo/io.github.khurrambhutto.klauncher.metainfo.xml", "644"],
+    ["packaging/icons/hicolor/scalable/apps/io.github.khurrambhutto.klauncher.svg", "usr/share/icons/hicolor/scalable/apps/io.github.khurrambhutto.klauncher.svg", "644"],
+    ["packaging/icons/hicolor/16x16/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/16x16/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/24x24/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/24x24/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/32x32/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/32x32/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/48x48/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/48x48/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/64x64/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/64x64/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/128x128/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/128x128/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/256x256/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/256x256/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["packaging/icons/hicolor/512x512/apps/io.github.khurrambhutto.klauncher.png", "usr/share/icons/hicolor/512x512/apps/io.github.khurrambhutto.klauncher.png", "644"],
+    ["LICENSE", "usr/share/doc/klauncher/LICENSE", "644"],
+    ["THIRD_PARTY.md", "usr/share/doc/klauncher/THIRD_PARTY.md", "644"],
+    ["licenses/GPUI-APACHE-2.0.txt", "usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", "644"],
+]
+
+[package.metadata.generate-rpm]
+summary = "Native Linux application launcher"
+assets = [
+    { source = "target/release/klauncher", dest = "/usr/bin/klauncher", mode = "755" },
+    { source = "packaging/io.github.khurrambhutto.klauncher.desktop", dest = "/usr/share/applications/io.github.khurrambhutto.klauncher.desktop", mode = "644" },
+    { source = "packaging/io.github.khurrambhutto.klauncher.metainfo.xml", dest = "/usr/share/metainfo/io.github.khurrambhutto.klauncher.metainfo.xml", mode = "644" },
+    { source = "packaging/icons/hicolor/scalable/apps/io.github.khurrambhutto.klauncher.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.khurrambhutto.klauncher.svg", mode = "644" },
+    { source = "packaging/icons/hicolor/16x16/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/16x16/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/24x24/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/24x24/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/32x32/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/32x32/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/48x48/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/48x48/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/64x64/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/64x64/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/128x128/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/256x256/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "packaging/icons/hicolor/512x512/apps/io.github.khurrambhutto.klauncher.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.khurrambhutto.klauncher.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/klauncher/LICENSE", mode = "644" },
+    { source = "THIRD_PARTY.md", dest = "/usr/share/doc/klauncher/THIRD_PARTY.md", mode = "644" },
+    { source = "licenses/GPUI-APACHE-2.0.txt", dest = "/usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+glib2 = "*"
+vulkan-loader = "*"

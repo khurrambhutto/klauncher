@@ -1,6 +1,8 @@
 mod catalog;
 mod input;
 mod ipc;
+mod portal;
+mod setup;
 
 use anyhow::{Context as _, Result, bail};
 use catalog::Application;
@@ -25,6 +27,8 @@ const ROW_HEIGHT: gpui::Pixels = px(42.);
 struct Runtime {
     view: Entity<Launcher>,
     window: Option<WindowHandle<Launcher>>,
+    events: async_channel::Sender<portal::Event>,
+    setup: Option<setup::State>,
 }
 impl Global for Runtime {}
 
@@ -39,6 +43,8 @@ struct Launcher {
     error: Option<String>,
     launching: bool,
     render_count: u64,
+    /// One-time message about desktop setup, such as the shortcut to use.
+    notice: Option<String>,
     _input_subscription: Subscription,
     activation_subscription: Option<Subscription>,
 }
@@ -67,6 +73,7 @@ impl Launcher {
             error: None,
             launching: false,
             render_count: 0,
+            notice: None,
             _input_subscription: subscription,
             activation_subscription: None,
         }
@@ -129,6 +136,7 @@ impl Launcher {
             cx.propagate();
             return;
         }
+        self.notice = None;
         window.remove_window();
         cx.update_global::<Runtime, _>(|runtime, _| runtime.window = None);
     }
@@ -162,6 +170,9 @@ impl Launcher {
             let succeeded = result.is_ok();
             let _ = view.update(cx, |this, cx| {
                 this.launching = false;
+                if succeeded {
+                    this.notice = None;
+                }
                 this.error = result.err().map(|error| error.to_string());
                 cx.notify();
             });
@@ -322,6 +333,26 @@ impl Render for Launcher {
                         .child(error),
                 )
             })
+            .when_some(self.notice.clone(), |root, notice| {
+                root.child(
+                    div()
+                        .absolute()
+                        .bottom(px(8.))
+                        .left(px(8.))
+                        .max_w(px(500.))
+                        .h(px(36.))
+                        .px(px(14.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(rgb(0x3a3a3f))
+                        .bg(rgb(0x26262a))
+                        .flex()
+                        .items_center()
+                        .text_size(px(12.))
+                        .text_color(rgb(0xc7c7cc))
+                        .child(div().truncate().child(notice)),
+                )
+            })
             .child(
                 div().absolute().bottom(px(8.)).right(px(8.)).child(
                     div()
@@ -411,7 +442,7 @@ fn show_window(cx: &mut App) -> Result<()> {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             window_decorations: Some(WindowDecorations::Client),
-            app_id: Some("dev.rearay.Launcher".into()),
+            app_id: Some(setup::APP_ID.into()),
             is_resizable: false,
             ..Default::default()
         },
@@ -447,7 +478,51 @@ fn status(cx: &mut App) -> Value {
         "active":active,"input_focused":focused,"query":view.query,
         "applications":view.apps.len(),"matches":view.results.len(),
         "selected":view.results.get(view.selected).map(|index| &view.apps[*index].id),
-        "launching":view.launching,"launch_error":view.error,"render_count":view.render_count})
+        "launching":view.launching,"launch_error":view.error,"render_count":view.render_count,
+        "setup":cx.global::<Runtime>().setup})
+}
+
+/// Runs first-run setup off the UI thread and starts the portal listener
+/// when setup chose it. Results arrive as [`portal::Event`]s.
+fn start_integration(cx: &mut App, first_run: bool) {
+    let events = cx.global::<Runtime>().events.clone();
+    cx.background_executor()
+        .spawn(async move {
+            if first_run && let Some(result) = setup::ensure() {
+                let notice = match result {
+                    Ok(state) => {
+                        log::info!("Desktop setup: {}", state.summary());
+                        state.summary()
+                    }
+                    Err(error) => format!("Shortcut setup failed: {error:#}"),
+                };
+                let _ = events.send(portal::Event::Notice(notice)).await;
+            }
+            let state = setup::load();
+            if matches!(&state, Some(state) if state.shortcut == setup::Shortcut::Portal) {
+                portal::listen(events.clone());
+            }
+            let _ = events.send(portal::Event::Setup(state)).await;
+        })
+        .detach();
+}
+
+fn handle_event(event: portal::Event, cx: &mut App) {
+    match event {
+        portal::Event::Toggle => {
+            handle_command(ipc::Command::Toggle, cx);
+        }
+        portal::Event::Setup(state) => {
+            cx.update_global::<Runtime, _>(|runtime, _| runtime.setup = state);
+        }
+        portal::Event::Notice(notice) => {
+            let view = cx.global::<Runtime>().view.clone();
+            view.update(cx, |view, cx| {
+                view.notice = Some(notice);
+                cx.notify();
+            });
+        }
+    }
 }
 
 fn handle_command(command: ipc::Command, cx: &mut App) -> Value {
@@ -481,7 +556,8 @@ fn handle_command(command: ipc::Command, cx: &mut App) -> Value {
             }
         }
         ipc::Command::Hide => hide_window(cx),
-        ipc::Command::Status => {}
+        ipc::Command::Background | ipc::Command::Status => {}
+        ipc::Command::Reload => start_integration(cx, false),
         ipc::Command::Quit => {
             cx.quit();
             return json!({"quitting":true});
@@ -500,7 +576,7 @@ fn parse_args() -> Result<Option<ipc::Command>> {
         command = match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to hide, Ctrl+Q to quit.\nBind --toggle to your desktop's custom shortcut. No global shortcut is installed automatically."
+                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to hide, Ctrl+Q to quit.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
                 );
                 return Ok(None);
             }
@@ -519,6 +595,31 @@ fn parse_args() -> Result<Option<ipc::Command>> {
                 activation_token: std::env::var("XDG_ACTIVATION_TOKEN").ok(),
             },
             "--toggle" => ipc::Command::Toggle,
+            "--background" => ipc::Command::Background,
+            "--setup" => {
+                let state = setup::run()?;
+                println!("{}", state.summary());
+                // A running process rereads the setup; otherwise start one so
+                // the shortcut works now rather than after the next login.
+                if ipc::start(&ipc::Command::Reload).is_err() {
+                    use std::os::unix::process::CommandExt;
+                    std::process::Command::new(setup::executable()?)
+                        .arg("--background")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .process_group(0)
+                        .spawn()
+                        .context("Could not start klauncher in the background")?;
+                }
+                return Ok(None);
+            }
+            "--remove-setup" => {
+                for line in setup::remove()? {
+                    println!("{line}");
+                }
+                return Ok(None);
+            }
             "--hide" => ipc::Command::Hide,
             "--status" => ipc::Command::Status,
             "--quit" => ipc::Command::Quit,
@@ -559,7 +660,7 @@ fn main() -> Result<()> {
     log::info!("Discovered {} applications", apps.len());
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
-        cx.set_app_identity("dev.rearay.Launcher", "klauncher");
+        cx.set_app_identity(setup::APP_ID, "klauncher");
         input::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("down", Next, Some("Launcher")),
@@ -570,7 +671,20 @@ fn main() -> Result<()> {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         let view = cx.new(|cx| Launcher::new(apps, icons, cx));
-        cx.set_global(Runtime { view, window: None });
+        let (events, event_receiver) = async_channel::bounded(8);
+        cx.set_global(Runtime {
+            view,
+            window: None,
+            events,
+            setup: None,
+        });
+        start_integration(cx, true);
+        cx.spawn(async move |cx| {
+            while let Ok(event) = event_receiver.recv().await {
+                cx.update(|cx| handle_event(event, cx));
+            }
+        })
+        .detach();
         let response = handle_command(command, cx);
         if let Some(error) = response.get("error").and_then(Value::as_str) {
             log::error!("{error}");

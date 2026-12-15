@@ -1,0 +1,23 @@
+# Maintainer: Khurram Bhutto <khurrambhutto071@gmail.com>
+# Repackages the release tarball. Update pkgver, then run updpkgsums.
+pkgname=klauncher-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Native Linux application launcher"
+arch=('x86_64' 'aarch64')
+url="https://github.com/khurrambhutto/klauncher"
+license=('MIT')
+depends=('glib2' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'vulkan-icd-loader')
+provides=('klauncher')
+conflicts=('klauncher')
+source_x86_64=("$url/releases/download/v$pkgver/klauncher-$pkgver-x86_64-linux.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/klauncher-$pkgver-aarch64-linux.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  cd "klauncher-$pkgver-$CARCH-linux"
+  install -Dm755 bin/klauncher "$pkgdir/usr/bin/klauncher"
+  cp -r share "$pkgdir/usr/share"
+  install -Dm644 share/doc/klauncher/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

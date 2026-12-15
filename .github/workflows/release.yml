@@ -1,0 +1,139 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build Linux packages and publish a GitHub
+# release. Run the workflow manually to build the packages without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_ID: io.github.khurrambhutto.klauncher
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: Package ${{ matrix.arch }}
+    # Ubuntu 22.04 sets the glibc 2.35 baseline for every package.
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deb_arch: amd64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            deb_arch: arm64
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang pkg-config libglib2.0-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libxcb1-dev libwayland-dev libfontconfig-dev \
+            libfreetype-dev libvulkan-dev desktop-file-utils appstream file
+
+      - name: Install Rust
+        # rust-toolchain.toml selects the pinned toolchain.
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      - name: Read version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Validate desktop metadata
+        run: |
+          desktop-file-validate "packaging/$APP_ID.desktop"
+          appstreamcli validate --no-net --explain "packaging/$APP_ID.metainfo.xml"
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: |
+          cargo build --release --locked
+          objdump -T target/release/klauncher | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
+      - name: Build deb and rpm
+        run: |
+          mkdir -p dist
+          cargo deb --no-build --no-strip \
+            --output "dist/klauncher_${VERSION}_${{ matrix.deb_arch }}.deb"
+          cargo generate-rpm \
+            --output "dist/klauncher-${VERSION}-1.${{ matrix.arch }}.rpm"
+
+      - name: Build tarball
+        run: |
+          root="klauncher-${VERSION}-${{ matrix.arch }}-linux"
+          stage="$RUNNER_TEMP/$root"
+          install -Dm755 target/release/klauncher "$stage/bin/klauncher"
+          install -Dm644 "packaging/$APP_ID.desktop" "$stage/share/applications/$APP_ID.desktop"
+          install -Dm644 "packaging/$APP_ID.metainfo.xml" "$stage/share/metainfo/$APP_ID.metainfo.xml"
+          cp -r packaging/icons "$stage/share/icons"
+          install -Dm644 README.md LICENSE THIRD_PARTY.md licenses/GPUI-APACHE-2.0.txt -t "$stage/share/doc/klauncher"
+          tar -C "$RUNNER_TEMP" -czf "dist/$root.tar.gz" "$root"
+
+      - name: Build AppImage
+        run: |
+          appdir="$RUNNER_TEMP/AppDir"
+          install -Dm755 target/release/klauncher "$appdir/usr/bin/klauncher"
+          install -Dm644 "packaging/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
+          install -Dm644 "packaging/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.appdata.xml"
+          cp -r packaging/icons "$appdir/usr/share/icons"
+          cp "packaging/$APP_ID.desktop" "$appdir/"
+          cp "packaging/icons/hicolor/256x256/apps/$APP_ID.png" "$appdir/"
+          ln -s usr/bin/klauncher "$appdir/AppRun"
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          ARCH=${{ matrix.arch }} "$RUNNER_TEMP/appimagetool" --appimage-extract-and-run \
+            "$appdir" "dist/klauncher-${VERSION}-${{ matrix.arch }}.AppImage"
+
+      - name: Checksums
+        run: cd dist && sha256sum * > "SHA256SUMS-${{ matrix.arch }}.txt" && cat SHA256SUMS-*.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: klauncher-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

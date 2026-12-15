@@ -20,12 +20,17 @@ Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland 
 | `src/catalog.rs` | GIO application discovery, ranking, icon lookup |
 | `src/input.rs` | Text input, selection, clipboard, GPUI input-method interface |
 | `src/ipc.rs` | Single-instance lock, private socket, bounded requests and replies |
+| `src/setup.rs` | First-run login autostart and global shortcut, `--setup`, `--remove-setup` |
+| `src/portal.rs` | GlobalShortcuts portal binding and activation forwarding |
+| `packaging/` | Desktop entry, AppStream metadata, icons, AUR recipe |
+| `.github/workflows/` | CI checks and the tagged release build |
 
 Linux GPUI's app-level activate/hide methods are unimplemented in the pinned source. This launcher instead activates a native window, removes it to hide, retains the view entity, and creates a new window to show it again. GPUI uses explicit quit mode so closing the last window does not stop the command endpoint. Requests wake the UI through an asynchronous channel; the control path has no polling timer.
 
 ## Remaining platform gates
 
-- GNOME can deny focus after reopening. External activation tokens received by the existing process are not forwarded to its native surface. The initial process uses GPUI's startup activation path. GlobalShortcuts portal binding and a GNOME companion have not been implemented.
+- GNOME can deny focus after reopening. External activation tokens received by the existing process are not forwarded to its native surface. The initial process uses GPUI's startup activation path.
+- First-run setup was exercised on GNOME 50 Wayland, reusing an existing custom shortcut, and with an isolated configuration and in-memory GSettings for a fresh GNOME profile, Sway, Hyprland, and portal selection. Portal binding and activation have not been exercised on KDE Plasma or another portal desktop.
 - The search field exposes its role and value through AccessKit. The pinned Unix adapter does not provide the AT-SPI EditableText interface. Full screen-reader input, selected-result announcements, and Orca navigation are incomplete.
 - Physical keyboard input on native Wayland, IME preedit/commit, first-keystroke delivery after a shortcut, clipboard round trips, and mixed-scale displays require dedicated validation. Input rendering also needs long-query horizontal scrolling and a caret blink policy.
 - No native Xorg, Plasma, Hyprland, or Sway session has been exercised. XWayland evidence does not replace those environments.

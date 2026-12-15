@@ -1,62 +1,75 @@
 # klauncher
 
-A native Linux application launcher built with Rust and GPUI. The first development milestone searches and opens Linux applications. Extensions, clipboard history, window management, AI, and full visual parity are still future work.
+A native Linux application launcher built with Rust and GPUI. Press Alt+Space, type part of an application's name, and press Enter to open it. Extensions, clipboard history, window management, and AI are future work.
 
 ![klauncher showing the application list on GNOME Wayland](docs/screenshot.png)
 
-## Run the launcher
+## Install
 
-The executable and its window are named `klauncher`.
+Download a package for your distribution from the [latest release](https://github.com/khurrambhutto/klauncher/releases/latest). Packages are built for x86_64 and aarch64 and need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, or later).
 
-Build with the pinned Rust toolchain and GPUI revision. Use the release build for everyday use:
+| Distribution | Package | Install |
+| --- | --- | --- |
+| Debian, Ubuntu, Mint, Pop!_OS | `klauncher_VERSION_amd64.deb` | `sudo apt install ./klauncher_*.deb` |
+| Fedora, openSUSE, RHEL | `klauncher-VERSION-1.x86_64.rpm` | `sudo dnf install ./klauncher-*.rpm` |
+| Arch Linux | `packaging/aur/PKGBUILD` | `makepkg -si` in that directory |
+| Any distribution | `klauncher-VERSION-x86_64.AppImage` | `chmod +x klauncher-*.AppImage`, then run it |
+| Any distribution | `klauncher-VERSION-x86_64-linux.tar.gz` | Extract, then copy `bin` and `share` into `~/.local` or `/usr/local` |
+
+Each release also lists SHA-256 checksums. Running a window needs a working Vulkan driver, which desktop distributions install by default.
+
+Flatpak and Snap are not offered. Their sandboxes cannot list and start the applications installed on the host system, which is the launcher's main job.
+
+## First run
+
+Open klauncher from the application menu, or run the AppImage, once. The first run does the following and shows the result at the bottom of the window:
+
+- It starts klauncher in the background at login (`~/.config/autostart/io.github.khurrambhutto.klauncher.desktop`), so Alt+Space opens the window without a cold start.
+- It sets up Alt+Space, depending on the desktop:
+
+| Desktop | What the first run does |
+| --- | --- |
+| GNOME (Wayland and X11) | Adds a custom keyboard shortcut that runs `klauncher --toggle`. If an existing custom shortcut already runs klauncher, it keeps that shortcut's key. GNOME binds Alt+Space to the window menu by default, so setup removes that one binding and records it. |
+| KDE Plasma 5.27+ and other desktops with the GlobalShortcuts portal | Asks the desktop for an Alt+Space shortcut through the XDG desktop portal. The desktop shows a dialog to confirm or change it. The portal shortcut works while klauncher runs, which the login entry provides. |
+| Hyprland, Sway, i3, niri | Shows the line to add to the compositor configuration, such as `bind = ALT, space, exec, klauncher --toggle` for Hyprland. klauncher does not edit compositor configuration files. |
+| Other desktops | Shows the command to bind in the desktop's keyboard settings: `klauncher --toggle`. |
+
+Setup runs once. To run it again, for example after moving the AppImage, run `klauncher --setup`. To undo everything it changed, including the GNOME window-menu binding, run `klauncher --remove-setup`. Run that before uninstalling the package. The AppImage records its own file path, so move it to a permanent location before the first run.
+
+## Use
+
+Type an application name, use Up and Down to select a result, and press Enter to open it. Escape hides the window while the process keeps running. Ctrl+Q quits the process.
 
 ```sh
-cargo build --release --locked -j 3
+klauncher --toggle          # show or hide the window, starting klauncher if needed
+klauncher --query terminal  # show the window with a search
+klauncher --background      # start without a window, as the login entry does
+klauncher --hide
+klauncher --status          # JSON: backend, window state, focus, query, setup
+klauncher --quit
+klauncher --list [QUERY]    # JSON list of matching applications, without a window
+```
+
+`--status` reports the actual backend, window activation state, internal input focus, current query, selected result, and setup state. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
+
+## Build from source
+
+The build uses the Rust toolchain pinned in `rust-toolchain.toml` and needs the development packages for GLib, xkbcommon, XCB, Wayland, fontconfig, FreeType, and Vulkan. On Ubuntu:
+
+```sh
+sudo apt install build-essential clang pkg-config libglib2.0-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libxcb1-dev libwayland-dev libfontconfig-dev libfreetype-dev libvulkan-dev
+cargo build --release --locked
 ./target/release/klauncher
 ```
 
-The debug build (`cargo build --locked -j 3`, output in `target/debug`) compiles faster but opens its window several times more slowly.
+The debug build (`cargo build --locked`) compiles faster but opens its window several times more slowly. Set `KLAUNCHER_SKIP_SETUP=1` when running development builds that should not change desktop settings.
 
-Type an application name, use Up and Down to select a result, and press Enter to open it. Escape closes the window while the process stays running. Ctrl+Q quits the process.
+The application uses native Wayland when the environment names a Wayland display. To test the X11 backend under a Wayland desktop, quit the running instance and run `env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET ./target/release/klauncher`. This tests XWayland; a native Xorg desktop remains a separate test target.
 
-The application uses native Wayland when the process environment names a Wayland display. To test its X11 backend under a Wayland desktop, quit the running instance and run:
+## Releases
 
-```sh
-./target/release/klauncher --quit
-env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET ./target/release/klauncher
-```
-
-This tests XWayland on a Wayland desktop. A native Xorg desktop remains a separate test target.
-
-## Open it with a keyboard shortcut
-
-Bind your desktop's custom shortcut to the absolute path of the release executable followed by `--toggle`. The first `--toggle` starts the launcher; later ones show or hide the window of the running process. No shortcut or desktop configuration is installed automatically.
-
-On GNOME, open Settings → Keyboard → Keyboard Shortcuts → Custom Shortcuts, and add a shortcut with this command:
-
-```sh
-/path/to/klauncher/target/release/klauncher --toggle
-```
-
-Alt+Space works if nothing else uses it. GNOME binds Alt+Space to the window menu by default; clear that binding first under Settings → Keyboard → Keyboard Shortcuts → Windows, or with:
-
-```sh
-gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "[]"
-```
-
-The first press starts the process and takes about a second. Later presses reuse the running process. A template desktop entry is in [packaging](packaging/dev.rearay.Launcher.desktop); it expects the executable on `PATH`.
-
-## Control the running process
-
-```sh
-./target/release/klauncher --toggle
-./target/release/klauncher --query terminal
-./target/release/klauncher --hide
-./target/release/klauncher --status
-./target/release/klauncher --quit
-```
-
-`--list [QUERY]` lists discovered applications as JSON without opening a window. `--status` reports the actual backend, window activation state, internal input focus, current query, and selected result. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
+Pushing a tag such as `v0.1.0` runs [the release workflow](.github/workflows/release.yml). It builds on Ubuntu 22.04 for x86_64 and aarch64, then publishes the `.deb`, `.rpm`, AppImage, tarball, and checksums to a GitHub release. The tag must match the version in `Cargo.toml`. Running the workflow manually builds the packages as workflow artifacts without publishing.
 
 ## Show latency
 
@@ -75,10 +88,8 @@ Run with `RUST_LOG=klauncher=debug` to log the window-creation and first-frame t
 
 ```sh
 cargo fmt --all -- --check
-cargo test --locked -j 3
-cargo clippy --locked -j 3 --all-targets -- -D warnings
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
-
-The build currently requires Linux desktop libraries for GIO, GLib, XCB, xkbcommon, font discovery, and graphics. Running a window requires a working Vulkan or OpenGL driver. The build has been exercised on this Ubuntu GNOME machine; distro packages and sandbox packaging have not been validated elsewhere.
 
 See [development status](docs/development.md) for verified behavior and remaining platform work.

@@ -21,6 +21,10 @@ pub enum Command {
         activation_token: Option<String>,
     },
     Toggle,
+    /// Starts the process without a window, or does nothing if it runs.
+    Background,
+    /// Rereads setup state, for example after `--setup` chose the portal.
+    Reload,
     Hide,
     Status,
     Quit,
@@ -84,7 +88,10 @@ pub fn start(command: &Command) -> Result<Instance> {
             ) => {}
         Err(error) => return Err(error.into()),
     }
-    if !matches!(command, Command::Show { .. } | Command::Toggle) {
+    if !matches!(
+        command,
+        Command::Show { .. } | Command::Toggle | Command::Background
+    ) {
         bail!("The launcher is not running");
     }
     let lock = fs::OpenOptions::new()

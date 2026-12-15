@@ -1,10 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=klauncher
+GenericName=Application Launcher
 Comment=Search and open applications
 Exec=klauncher --show
-Icon=system-search
+Icon=io.github.khurrambhutto.klauncher
 Terminal=false
 StartupNotify=true
+StartupWMClass=io.github.khurrambhutto.klauncher
 Categories=Utility;
-Keywords=launcher;search;
+Keywords=launcher;search;run;

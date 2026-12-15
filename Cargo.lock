@@ -2743,8 +2743,11 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "anyhow",
+ "ashpd",
  "async-channel",
+ "async-io",
  "env_logger",
+ "futures-util",
  "gio",
  "gpui",
  "gpui_platform",
