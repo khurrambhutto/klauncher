@@ -12,7 +12,11 @@ use gpui::{
 };
 use input::TextInput;
 use serde_json::{Value, json};
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
 actions!(launcher, [Next, Previous, Launch, Dismiss, Quit]);
 
@@ -369,7 +373,34 @@ fn hide_window(cx: &mut App) {
     }
 }
 
+fn unix_micros() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_micros())
+}
+
+/// Logs, at debug level, when the first frame of a new window was drawn and
+/// when the compositor asked for the frame after it.
+fn trace_first_frame(window: WindowHandle<Launcher>, started: Instant, cx: &mut App) {
+    if !log::log_enabled!(log::Level::Debug) {
+        return;
+    }
+    let _ = window.update(cx, |_, window, _| {
+        window.on_next_frame(move |window, _| {
+            let first_frame = started.elapsed();
+            window.on_next_frame(move |_, _| {
+                log::debug!(
+                    "show timing: first frame {first_frame:?}, next frame {:?}, unix_us={}",
+                    started.elapsed(),
+                    unix_micros()
+                );
+            });
+        });
+    });
+}
+
 fn show_window(cx: &mut App) -> Result<()> {
+    let started = Instant::now();
     if let Some(window) = cx.global::<Runtime>().window
         && window
             .update(cx, |view, window, cx| {
@@ -392,10 +423,13 @@ fn show_window(cx: &mut App) -> Result<()> {
             ..Default::default()
         },
         |window, cx| {
+            log::debug!("show timing: native window {:?}", started.elapsed());
             view.update(cx, |view, cx| view.attach(window, cx));
             view
         },
     )?;
+    log::debug!("show timing: open_window {:?}", started.elapsed());
+    trace_first_frame(window, started, cx);
     cx.update_global::<Runtime, _>(|runtime, _| runtime.window = Some(window));
     Ok(())
 }
@@ -424,6 +458,7 @@ fn status(cx: &mut App) -> Value {
 }
 
 fn handle_command(command: ipc::Command, cx: &mut App) -> Value {
+    log::debug!("command received, unix_us={}", unix_micros());
     match command {
         ipc::Command::Show {
             query,
