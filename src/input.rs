@@ -665,15 +665,15 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .bg(rgb(0x232428))
-            .line_height(px(30.))
-            .text_size(px(20.))
+            .bg(rgb(0x1f1f22))
+            .line_height(px(28.))
+            .text_size(px(18.))
             .child(
                 div()
-                    .h(px(30. + 4. * 2.))
+                    .h(px(28. + 4. * 2.))
                     .w_full()
                     .p(px(4.))
-                    .bg(rgb(0x232428))
+                    .bg(rgb(0x1f1f22))
                     .child(TextElement { input: cx.entity() }),
             )
     }

@@ -20,6 +20,8 @@ use std::{
 
 actions!(launcher, [Next, Previous, Launch, Dismiss, Quit]);
 
+const ROW_HEIGHT: gpui::Pixels = px(42.);
+
 struct Runtime {
     view: Entity<Launcher>,
     window: Option<WindowHandle<Launcher>>,
@@ -100,8 +102,10 @@ impl Launcher {
             return;
         }
         self.selected = (self.selected + 1).min(self.results.len().saturating_sub(1));
+        // Keep one row below the selection visible so the selection stays clear
+        // of the floating action button.
         self.scroll
-            .scroll_to_item(self.selected, ScrollStrategy::Bottom);
+            .scroll_to_item(self.selected + 1, ScrollStrategy::Bottom);
         cx.notify();
     }
 
@@ -169,16 +173,16 @@ impl Launcher {
         let app = &self.apps[index];
         let selected = position == self.selected;
         let icon = if let Some(path) = &self.icons[index] {
-            img(path.clone()).size(px(30.)).into_any_element()
+            img(path.clone()).size(px(22.)).into_any_element()
         } else {
             div()
-                .size(px(30.))
-                .rounded(px(7.))
-                .bg(rgb(0x41434c))
+                .size(px(22.))
+                .rounded(px(6.))
+                .bg(rgb(0x3a3a3f))
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(16.))
+                .text_size(px(12.))
                 .child(app.name.chars().next().unwrap_or('?').to_string())
                 .into_any_element()
         };
@@ -199,40 +203,29 @@ impl Launcher {
                     this.launch(&Launch, window, cx);
                 });
             })
-            .h(px(54.))
+            .h(ROW_HEIGHT)
             .w_full()
-            .px(px(12.))
-            .rounded(px(8.))
+            .px(px(10.))
+            .rounded(px(10.))
             .flex()
             .items_center()
             .gap(px(12.))
             .cursor_pointer()
-            .when(selected, |row| row.bg(rgb(0x3a3c43)))
+            .when(selected, |row| row.bg(rgb(0x2f2f33)))
             .child(icon)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .child(div().text_size(px(14.)).truncate().child(app.name.clone()))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(0x9b9da5))
-                            .truncate()
-                            .child(if app.description.is_empty() {
-                                app.executable.clone()
-                            } else {
-                                app.description.clone()
-                            }),
-                    ),
+                    .text_size(px(14.))
+                    .truncate()
+                    .child(app.name.clone()),
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(rgb(0x9698a0))
+                    .flex_shrink_0()
+                    .text_size(px(13.))
+                    .text_color(rgb(0x8e8e93))
                     .child("Application"),
             )
             .into_any_element()
@@ -245,41 +238,29 @@ impl Render for Launcher {
         div()
             .id("launcher")
             .key_context("Launcher")
+            .relative()
             .size_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(rgb(0x232428))
+            .bg(rgb(0x1f1f22))
             .text_color(rgb(0xf2f2f4))
             .font_family("Ubuntu")
             .border_1()
-            .border_color(rgb(0x484a50))
-            .rounded(px(12.))
+            .border_color(rgb(0x3a3a3f))
+            .rounded(px(20.))
             .on_action(cx.listener(Self::next))
             .on_action(cx.listener(Self::previous))
             .on_action(cx.listener(Self::launch))
             .on_action(cx.listener(Self::dismiss))
             .child(
                 div()
-                    .h(px(76.))
+                    .h(px(60.))
                     .flex_shrink_0()
                     .px(px(20.))
                     .flex()
                     .items_center()
-                    .border_b_1()
-                    .border_color(rgb(0x3b3d43))
                     .child(self.input.clone()),
-            )
-            .child(
-                div()
-                    .h(px(34.))
-                    .flex_shrink_0()
-                    .px(px(20.))
-                    .flex()
-                    .items_center()
-                    .text_size(px(11.))
-                    .text_color(rgb(0xa6a7af))
-                    .child("Applications"),
             )
             .child(if self.results.is_empty() {
                 div()
@@ -305,11 +286,21 @@ impl Render for Launcher {
                     )
                     .into_any_element()
             } else {
+                // One empty trailing row lets the last result scroll above the
+                // floating action button while the list still reaches the bottom edge.
                 uniform_list(
                     "applications",
-                    self.results.len(),
+                    self.results.len() + 1,
                     cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                        range.map(|position| this.row(position, cx)).collect()
+                        range
+                            .map(|position| {
+                                if position < this.results.len() {
+                                    this.row(position, cx)
+                                } else {
+                                    div().h(ROW_HEIGHT).into_any_element()
+                                }
+                            })
+                            .collect()
                     }),
                 )
                 .track_scroll(&self.scroll)
@@ -328,40 +319,38 @@ impl Render for Launcher {
                 )
             })
             .child(
-                div()
-                    .h(px(42.))
-                    .flex_shrink_0()
-                    .px(px(18.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .border_t_1()
-                    .border_color(rgb(0x3b3d43))
-                    .text_size(px(11.))
-                    .child(
-                        div()
-                            .text_color(rgb(0x9698a0))
-                            .child("↑ ↓  Navigate     esc  Close"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(if self.launching {
-                                "Opening…"
-                            } else {
-                                "Open Application"
-                            })
-                            .child(
-                                div()
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(px(4.))
-                                    .bg(rgb(0x3c3e45))
-                                    .child("↵"),
-                            ),
-                    ),
+                div().absolute().bottom(px(8.)).right(px(8.)).child(
+                    div()
+                        .h(px(36.))
+                        .pl(px(14.))
+                        .pr(px(6.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(rgb(0x3a3a3f))
+                        .bg(rgb(0x26262a))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .text_size(px(13.))
+                        .child(if self.launching {
+                            "Opening…"
+                        } else {
+                            "Open Application"
+                        })
+                        .child(
+                            div()
+                                .size(px(22.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(rgb(0x4a4a50))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(12.))
+                                .text_color(rgb(0xc7c7cc))
+                                .child("↵"),
+                        ),
+                ),
             )
     }
 }
@@ -412,7 +401,7 @@ fn show_window(cx: &mut App) -> Result<()> {
         return Ok(());
     }
     let view = cx.global::<Runtime>().view.clone();
-    let bounds = Bounds::centered(None, size(px(720.), px(500.)), cx);
+    let bounds = Bounds::centered(None, size(px(720.), px(480.)), cx);
     let window = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
