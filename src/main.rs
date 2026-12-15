@@ -83,6 +83,10 @@ impl Launcher {
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title("klauncher");
+        // Every show starts from an empty search, whichever way the last window closed.
+        self.input
+            .update(cx, |input, cx| input.set_text("", window, cx));
+        self.update_results(String::new(), cx);
         window.focus(&self.input.focus_handle(cx), cx);
         self.activation_subscription =
             Some(cx.observe_window_activation(window, |this, window, cx| {
