@@ -80,7 +80,7 @@ impl Launcher {
     }
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.set_window_title("Raycast Linux");
+        window.set_window_title("klauncher");
         window.focus(&self.input.focus_handle(cx), cx);
         self.activation_subscription =
             Some(cx.observe_window_activation(window, |this, window, cx| {
@@ -507,7 +507,7 @@ fn parse_args() -> Result<Option<ipc::Command>> {
         command = match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "Raycast Linux — native application launcher\n\nUsage: raycast-linux [--show | --toggle | --hide | --status | --quit]\n       raycast-linux --query TEXT\n       raycast-linux --list [QUERY]\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to hide, Ctrl+Q to quit.\nBind --toggle to your desktop's custom shortcut. No global shortcut is installed automatically."
+                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to hide, Ctrl+Q to quit.\nBind --toggle to your desktop's custom shortcut. No global shortcut is installed automatically."
                 );
                 return Ok(None);
             }
@@ -541,7 +541,7 @@ fn parse_args() -> Result<Option<ipc::Command>> {
 
 fn main() -> Result<()> {
     env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("warn,raycast_linux=info"),
+        env_logger::Env::default().default_filter_or("warn,klauncher=info"),
     )
     .init();
     let Some(command) = parse_args()? else {
@@ -566,7 +566,7 @@ fn main() -> Result<()> {
     log::info!("Discovered {} applications", apps.len());
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
-        cx.set_app_identity("dev.rearay.Launcher", "Raycast Linux");
+        cx.set_app_identity("dev.rearay.Launcher", "klauncher");
         input::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("down", Next, Some("Launcher")),

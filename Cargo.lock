@@ -2738,6 +2738,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "klauncher"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "anyhow",
+ "async-channel",
+ "env_logger",
+ "gio",
+ "gpui",
+ "gpui_platform",
+ "log",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "kurbo"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4171,23 +4188,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
-]
-
-[[package]]
-name = "raycast-linux"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "anyhow",
- "async-channel",
- "env_logger",
- "gio",
- "gpui",
- "gpui_platform",
- "log",
- "serde",
- "serde_json",
- "unicode-segmentation",
 ]
 
 [[package]]

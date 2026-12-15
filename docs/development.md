@@ -20,8 +20,6 @@ Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland 
 | `src/catalog.rs` | GIO application discovery, ranking, icon lookup |
 | `src/input.rs` | Text input, selection, clipboard, GPUI input-method interface |
 | `src/ipc.rs` | Single-instance lock, private socket, bounded requests and replies |
-| `scripts/smoke.py` | Repeatable checks against a real desktop window and fixture process |
-| `scripts/bench_show.py` | Show-latency measurement from `--toggle` to the first presented frame |
 
 Linux GPUI's app-level activate/hide methods are unimplemented in the pinned source. This launcher instead activates a native window, removes it to hide, retains the view entity, and creates a new window to show it again. GPUI uses explicit quit mode so closing the last window does not stop the command endpoint. Requests wake the UI through an asynchronous channel; the control path has no polling timer.
 

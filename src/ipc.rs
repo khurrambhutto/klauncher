@@ -46,7 +46,7 @@ impl Drop for Server {
 fn socket_path() -> Result<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")
         .context("XDG_RUNTIME_DIR is missing; run the launcher inside a desktop session")?;
-    let dir = PathBuf::from(runtime).join("raycast-linux");
+    let dir = PathBuf::from(runtime).join("klauncher");
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)

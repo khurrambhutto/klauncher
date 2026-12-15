@@ -1,6 +1,6 @@
 # Working on klauncher
 
-This repository contains a native Linux launcher built with Rust and GPUI. The executable and application window currently use the name `raycast-linux` and “Raycast Linux”. The previous Tauri implementation is retained in Git history.
+This repository contains a native Linux launcher built with Rust and GPUI. The product, executable, and application window are named klauncher. The previous Tauri implementation is retained in Git history.
 
 ## Before changing behavior
 
@@ -20,7 +20,9 @@ Keep global shortcuts, companion installation, and desktop settings changes expl
 
 ## Validation and evidence
 
-Run formatting, relevant tests, and Clippy for Rust changes. Use the live smoke test for changes to window lifecycle, input, result layout, or launch behavior. Quit the launcher before running it; the script temporarily enables accessibility and restores its previous setting. X11 smoke events target only the launcher window identified by its PID.
+Run formatting, relevant tests, and Clippy for Rust changes. For changes to window lifecycle, input, result layout, or launch behavior, also check the running launcher on the desktop.
+
+Do not commit or push Python files, smoke tests, benchmarks, or other helper scripts. Keep them in the ignored `scripts/` directory or outside the repository. The published repository contains only the Rust application, its tests, packaging, and documentation.
 
 The files in `docs/verification` record a particular build, with source and binary hashes. Preserve their historical meaning or regenerate them from an actual run. Describe physical keyboard, input-method, accessibility, and compositor coverage precisely.
 

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Raycast Linux
+Name=klauncher
 Comment=Search and open applications
-Exec=raycast-linux --show
+Exec=klauncher --show
 Icon=system-search
 Terminal=false
 StartupNotify=true
