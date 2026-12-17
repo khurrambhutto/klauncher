@@ -6,9 +6,11 @@ use gpui::{
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
     SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
-    point, prelude::*, px, relative, rgb, rgba, size,
+    point, prelude::*, relative, size,
 };
 use unicode_segmentation::*;
+
+use crate::theme::{self, Theme, space, text};
 
 actions!(
     text_input,
@@ -499,9 +501,10 @@ impl Element for TextElement {
         let selected_range = input.selected_range.clone();
         let cursor = input.cursor_offset();
         let style = window.text_style();
+        let theme = *Theme::global(cx);
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), rgb(0x92939a).into())
+            (input.placeholder.clone(), theme.text_tertiary())
         } else {
             (content, style.color)
         };
@@ -524,7 +527,7 @@ impl Element for TextElement {
                     len: marked_range.end - marked_range.start,
                     underline: Some(UnderlineStyle {
                         color: Some(run.color),
-                        thickness: px(1.0),
+                        thickness: theme::size::UNDERLINE,
                         wavy: false,
                     }),
                     ..run.clone()
@@ -553,9 +556,9 @@ impl Element for TextElement {
                 Some(fill(
                     Bounds::new(
                         point(bounds.left() + cursor_pos, bounds.top()),
-                        size(px(2.), bounds.bottom() - bounds.top()),
+                        size(theme::size::CARET_WIDTH, bounds.bottom() - bounds.top()),
                     ),
-                    rgb(0xc7c8ce),
+                    theme.text(),
                 )),
             )
         } else {
@@ -571,7 +574,7 @@ impl Element for TextElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgba(0x769cff50),
+                    theme.text_selection(),
                 )),
                 None,
             )
@@ -665,15 +668,13 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .bg(rgb(0x1f1f22))
-            .line_height(px(28.))
-            .text_size(px(18.))
+            .line_height(theme::size::SEARCH_LINE_HEIGHT)
+            .text_size(text::SEARCH)
             .child(
                 div()
-                    .h(px(28. + 4. * 2.))
+                    .h(theme::size::SEARCH_FIELD_HEIGHT)
                     .w_full()
-                    .p(px(4.))
-                    .bg(rgb(0x1f1f22))
+                    .py(space::XS)
                     .child(TextElement { input: cx.entity() }),
             )
     }

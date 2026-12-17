@@ -1,0 +1,147 @@
+# Design system
+
+This document is the reference for klauncher's interface. It records the rules, the tokens that implement them, and where those values came from. [src/theme.rs](../src/theme.rs) holds every token, and [src/ui.rs](../src/ui.rs) holds the shared components built from them.
+
+The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale were read from the CSS of that release's frontend. The values were adapted where Linux differs, for example an opaque surface instead of macOS glass. klauncher takes measurements and behavior from Raycast, not its code, icons, or artwork.
+
+## Rules for changing the interface
+
+1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, or `src/ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
+2. When a design needs a value that no token provides, add the token to `src/theme.rs` and document it here in the same change. Prefer an existing step over a new one.
+3. Build repeated pieces, such as pills, buttons, keycaps, and toasts, in `src/ui.rs`, and use them from the views.
+4. Check both appearances. See [Checking a change](#checking-a-change).
+
+## Principles
+
+- **The search field comes first.** The 18 px query is the largest text in the window and has focus whenever the window opens. Nothing else competes with it: no divider under it, no heading above it.
+- **One foreground color at fixed alphas.** Text, labels, borders, selection, and hover are the foreground color at 100, 60, 40, 20, 10, and 5 percent. Color comes from application icons and status colors only. A theme is therefore a short list: two surfaces, a foreground, an accent, and status colors.
+- **Keyboard first, and the interface teaches its keys.** Every action on screen shows its shortcut in keycaps, such as `Open Application ↵`.
+- **Instant changes.** Selection, hover, and results change without animation. If motion is added later, keep it short and limit it to surfaces that appear, such as popovers: about 250 ms to open and 150 ms to close.
+- **Follow the desktop.** The window follows the desktop's light or dark style, and ships its own font so it looks the same on every distribution.
+
+## Color
+
+### Palettes
+
+| Token | Dark | Light | Use |
+| --- | --- | --- | --- |
+| `surface` | `#1E1E21` | `#F5F5F7` | Window background |
+| `surface_raised` | `#2A2A2E` | `#FFFFFF` | Opaque layers floating over the list, such as pills |
+| foreground | `#FFFFFF` | `#000000` | Base of every derived color below |
+| `accent` | `#4FA3F8` | `#138AF2` | Text selection in the search field; future focus and links |
+| `red` | `#FF6363` | `#B12424` | Failures |
+| `green` | `#59D499` | `#006B4F` | Success |
+
+The accent and status colors are Raycast's bundled dark and light values. If Raycast's other status colors are needed, use orange `#FF9217`/`#C75D07`, yellow `#FFC531`/`#F8A300`, blue `#56C2FF`/`#138AF2`, purple `#A485FF`/`#6A3DEC`, and magenta `#CF2F98`/`#9A1B6E` (dark/light).
+
+Raycast draws its surface as translucent macOS glass. klauncher uses opaque surfaces because GNOME and most wlroots compositors do not blur behind Wayland windows. KDE Plasma does, and GPUI's `WindowBackgroundAppearance::Blurred` could use it later.
+
+### Derived colors
+
+| Method | Value | Use |
+| --- | --- | --- |
+| `text()` | foreground 100% | Query, row titles, button labels |
+| `text_secondary()` | foreground 60% | Accessories such as `Application`, section labels, keycap glyphs, descriptions |
+| `text_tertiary()` | foreground 40% | Placeholder text |
+| `border_strong()` | foreground 20% | Keycap outlines |
+| `border()` | foreground 10% | Window outline, pill outlines, dividers |
+| `selection()` | foreground 10% | Selected row fill, letter-icon fallback |
+| `hover()` | foreground 5% | Row under the pointer, when it is not selected |
+| `text_selection()` | accent 30% | Selected text in the search field |
+
+The selected row is a fill only, with no border or accent. Hover applies only to rows that are not selected.
+
+### Appearance
+
+GPUI reads `color-scheme` from the XDG settings portal on Wayland and X11. `prefer-dark` selects the dark palette. `prefer-light` and `default` (no preference) select the light palette, as do desktops without the portal. The window updates while it is open when the desktop style changes. `Theme::apply` installs the palette as a GPUI global; views read it with `Theme::global(cx)`.
+
+## Typography
+
+klauncher embeds Inter 4.1 Regular (400) and Medium (500) in the binary (`assets/fonts`, SIL Open Font License; see [THIRD_PARTY.md](../THIRD_PARTY.md)). Do not use a system font family; the window sets `font::FAMILY` once at its root.
+
+| Token | Size | Weight | Use |
+| --- | --- | --- | --- |
+| `text::SEARCH` | 18 px | 400 | Query and placeholder; line height 24 px |
+| `text::TITLE` | 16 px | 400 | Empty-state title |
+| `text::BODY` | 13 px | 400 | Row titles, accessories, descriptions (the window default) |
+| `text::SMALL` | 12 px | 400 | Pill buttons, toasts |
+| `text::CAPTION` | 11 px | 400 | Section labels, letter-icon fallback |
+| `text::KEYCAP` | 10 px | 500 | Keycap glyphs |
+
+Raycast sets the query at weight 350 and enables Inter's `ss03` feature. klauncher uses 400 because it bundles only the static Regular and Medium fonts, and it leaves the default OpenType features on.
+
+## Spacing
+
+Spacing comes from one scale: `space::XXS` 2, `XS` 4, `S` 6, `M` 8, `L` 12, `XL` 16 px.
+
+| Where | Value |
+| --- | --- |
+| Search bar side padding, which also sets the text's left edge | `XL` 16 |
+| List side padding, row side padding | `M` 8 |
+| Gap between icon, title, and accessory in a row | `L` 12 |
+| Pill inset from the window edge | `M` 8 |
+| Pill padding | `XS` 4 |
+| Button padding: left, right | `M` 8, `S` 6 |
+| Gap between keycaps | `XXS` 2 |
+| Keycap side padding | `XS` 4 |
+
+## Radius and shape
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `radius::WINDOW` | 20 px | Window corners |
+| `radius::ROW` | 10 px | Result rows, selection and hover fills |
+| `radius::ICON_FALLBACK` | 6 px | Letter icon when an app has no icon |
+| `radius::KEYCAP` | 6 px | Keycaps |
+| full (`rounded_full`) | — | Pills and the buttons inside them |
+
+Nested shapes use a smaller radius than their container: window 20, row 10, keycap 6. Raycast uses 26 px for the window to match macOS 26; 20 px sits closer to GNOME and KDE windows. Application icons are drawn bare at 22 px, with no tile or background behind them.
+
+## Component sizes
+
+| Token | Value |
+| --- | --- |
+| `size::WINDOW_WIDTH` × `WINDOW_HEIGHT` | 750 × 475 px |
+| `size::HEADER_HEIGHT` | 64 px search bar |
+| `size::SEARCH_FIELD_HEIGHT` | 32 px, with 4 px above and below a 24 px line |
+| `size::ROW_HEIGHT` | 38 px |
+| `size::ICON` | 22 px |
+| `size::PILL_HEIGHT` | 36 px |
+| `size::BUTTON_HEIGHT` | 28 px |
+| `size::KEYCAP` | 18 px tall, at least 18 px wide |
+| `size::TOAST_MAX_WIDTH` | 440 px |
+| `size::BORDER` | 1 px |
+| `size::CARET_WIDTH` | 2 px |
+| `size::UNDERLINE` | 1 px, under input-method composition text |
+
+## Layout
+
+The window has three layers, from top to bottom:
+
+1. **Search bar.** 64 px tall, the query starting 16 px from the left edge, no divider below.
+2. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
+3. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`.
+
+The empty state centers a 16 px title (`No applications found`) and a 13 px description in `text_secondary()`, 8 px apart.
+
+## Components
+
+| Function | Draws |
+| --- | --- |
+| `ui::keycap(label, theme)` | One key: 18 px, radius 6, 1 px `border_strong()` outline, 10 px Medium glyph in `text_secondary()`, no fill |
+| `ui::shortcut(keys, theme)` | Several keycaps, 2 px apart, for combinations such as `Ctrl` `K` |
+| `ui::pill(theme)` | The floating container: 36 px, fully rounded, 4 px padding, `surface_raised`, `border()` outline |
+| `ui::action_button(label, keys, theme)` | A 28 px button inside a pill: 12 px label, then its shortcut |
+
+## Checking a change
+
+Run formatting, tests, and Clippy as the README describes; `theme::tests` catches literal colors and sizes. Then look at both appearances on the desktop:
+
+- Dark: run the build in a session whose style is dark.
+- Light without changing the desktop: start the instance with `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`, so no portal answers and GPUI falls back to light. Use a separate `XDG_RUNTIME_DIR` and `KLAUNCHER_SKIP_SETUP=1` so it does not meet the running launcher or change desktop settings.
+
+## Sources
+
+- Raycast 2.10 for macOS, frontend CSS and JavaScript, read locally from an untracked copy: sizes and type in `css-CmIIIGWi.css`, theme colors in `contrast-improvement-sYfvmVES.js`, window radius in `main-window-Dqp44VY4.css`, and Raycast's own web rendering of the launcher in `theme-studio-window-B9uAu0-t.css`.
+- Raycast's design principles (fast, simple, delightful) and the reasons for the action bar and the larger search bar: [A fresh look and feel](https://www.raycast.com/blog/a-fresh-look-and-feel).
+- Raycast v2's Liquid Glass redesign and compact mode: [New in Raycast v2](https://manual.raycast.com/new-in-v2).

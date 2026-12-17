@@ -6,7 +6,9 @@ This repository contains a native Linux launcher built with Rust and GPUI. The p
 
 Read [development status](docs/development.md) for code ownership, tested behavior, and open platform gates. Read [the README](README.md) for build, run, and validation commands. The first milestone searches and launches applications; other product features remain unimplemented.
 
-Keep discovery and search in `src/catalog.rs`, text editing in `src/input.rs`, single-instance control in `src/ipc.rs`, first-run desktop integration in `src/setup.rs`, and the GlobalShortcuts portal in `src/portal.rs`. Extract additional modules as features grow rather than adding unrelated services to `src/main.rs`.
+Keep discovery and search in `src/catalog.rs`, text editing in `src/input.rs`, single-instance control in `src/ipc.rs`, first-run desktop integration in `src/setup.rs`, the GlobalShortcuts portal in `src/portal.rs`, design tokens in `src/theme.rs`, and shared UI components in `src/ui.rs`.
+
+Read [the design system](docs/design.md) before changing anything visible. Take colors, sizes, radii, spacing, and text sizes from `src/theme.rs`; add a missing token there and in `docs/design.md` instead of writing a literal. Check both light and dark appearances. Extract additional modules as features grow rather than adding unrelated services to `src/main.rs`.
 
 Keep filesystem scans, subprocess waits, and network work off the GPUI UI thread. Interpret desktop launch commands through GIO rather than a shell or hand-written `Exec` splitting.
 

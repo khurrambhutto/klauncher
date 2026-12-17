@@ -7,4 +7,12 @@ https://github.com/zed-industries/zed/blob/e5bdd01cd819d6348ae764e69218adfee3d7e
 The example belongs to the Zed GPUI crate and is licensed under Apache-2.0.
 The license is retained in `licenses/GPUI-APACHE-2.0.txt`.
 
+`assets/fonts/Inter-Regular.ttf` and `assets/fonts/Inter-Medium.ttf` are the
+static TTFs from Inter 4.1 (https://github.com/rsms/inter/releases/tag/v4.1),
+copyright The Inter Project Authors, licensed under the SIL Open Font License
+1.1. The license is retained in `licenses/Inter-OFL-1.1.txt`. They are embedded
+in the binary unmodified.
+
 The launcher does not load the extracted macOS program or its bundled assets.
+Its design follows measurements of Raycast's interface, described in
+`docs/design.md`; it contains no Raycast code, icons, or artwork.

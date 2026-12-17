@@ -61,6 +61,7 @@ assets = [
     ["LICENSE", "usr/share/doc/klauncher/LICENSE", "644"],
     ["THIRD_PARTY.md", "usr/share/doc/klauncher/THIRD_PARTY.md", "644"],
     ["licenses/GPUI-APACHE-2.0.txt", "usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", "644"],
+    ["licenses/Inter-OFL-1.1.txt", "usr/share/doc/klauncher/Inter-OFL-1.1.txt", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -81,6 +82,7 @@ assets = [
     { source = "LICENSE", dest = "/usr/share/licenses/klauncher/LICENSE", mode = "644" },
     { source = "THIRD_PARTY.md", dest = "/usr/share/doc/klauncher/THIRD_PARTY.md", mode = "644" },
     { source = "licenses/GPUI-APACHE-2.0.txt", dest = "/usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", mode = "644" },
+    { source = "licenses/Inter-OFL-1.1.txt", dest = "/usr/share/doc/klauncher/Inter-OFL-1.1.txt", mode = "644" },
 ]
 
 [package.metadata.generate-rpm.requires]

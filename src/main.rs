@@ -3,13 +3,15 @@ mod input;
 mod ipc;
 mod portal;
 mod setup;
+mod theme;
+mod ui;
 
 use anyhow::{Context as _, Result, bail};
 use catalog::Application;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, Context, Entity, Focusable, Global, KeyBinding,
     Render, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window, WindowBounds,
-    WindowDecorations, WindowHandle, WindowOptions, actions, div, img, prelude::*, px, rgb, size,
+    WindowDecorations, WindowHandle, WindowOptions, actions, div, img, prelude::*, size,
     uniform_list,
 };
 use input::TextInput;
@@ -19,10 +21,9 @@ use std::{
     sync::Arc,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
+use theme::{Theme, font, radius, space, text};
 
 actions!(launcher, [Next, Previous, Launch, Dismiss, Quit]);
-
-const ROW_HEIGHT: gpui::Pixels = px(42.);
 
 struct Runtime {
     view: Entity<Launcher>,
@@ -45,7 +46,7 @@ struct Launcher {
     /// One-time message about desktop setup, such as the shortcut to use.
     notice: Option<String>,
     _input_subscription: Subscription,
-    activation_subscription: Option<Subscription>,
+    window_subscriptions: Vec<Subscription>,
 }
 
 impl Launcher {
@@ -73,7 +74,7 @@ impl Launcher {
             render_count: 0,
             notice: None,
             _input_subscription: subscription,
-            activation_subscription: None,
+            window_subscriptions: Vec::new(),
         }
     }
 
@@ -93,14 +94,23 @@ impl Launcher {
             .update(cx, |input, cx| input.set_text("", window, cx));
         self.update_results(String::new(), cx);
         window.focus(&self.input.focus_handle(cx), cx);
-        self.activation_subscription =
-            Some(cx.observe_window_activation(window, |this, window, cx| {
+        Theme::apply(window.appearance(), cx);
+        self.window_subscriptions = vec![
+            cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     window.focus(&this.input.focus_handle(cx), cx);
                 } else {
                     hide_after_focus_loss(window, cx);
                 }
-            }));
+            }),
+            // Follow the desktop's light or dark style while the window is open.
+            cx.observe_window_appearance(window, |this, window, cx| {
+                if Theme::apply(window.appearance(), cx) {
+                    this.input.update(cx, |_, cx| cx.notify());
+                    cx.notify();
+                }
+            }),
+        ];
         window.on_window_should_close(cx, |_, cx| {
             cx.update_global::<Runtime, _>(|runtime, _| runtime.window = None);
             true
@@ -186,20 +196,22 @@ impl Launcher {
     }
 
     fn row(&self, position: usize, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *Theme::global(cx);
         let index = self.results[position];
         let app = &self.apps[index];
         let selected = position == self.selected;
         let icon = if let Some(path) = &self.icons[index] {
-            img(path.clone()).size(px(22.)).into_any_element()
+            img(path.clone()).size(theme::size::ICON).into_any_element()
         } else {
             div()
-                .size(px(22.))
-                .rounded(px(6.))
-                .bg(rgb(0x3a3a3f))
+                .size(theme::size::ICON)
+                .rounded(radius::ICON_FALLBACK)
+                .bg(theme.selection())
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.))
+                .text_size(text::CAPTION)
+                .text_color(theme.text_secondary())
                 .child(app.name.chars().next().unwrap_or('?').to_string())
                 .into_any_element()
         };
@@ -220,29 +232,30 @@ impl Launcher {
                     this.launch(&Launch, window, cx);
                 });
             })
-            .h(ROW_HEIGHT)
+            .h(theme::size::ROW_HEIGHT)
             .w_full()
-            .px(px(10.))
-            .rounded(px(10.))
+            .px(space::M)
+            .rounded(radius::ROW)
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(space::L)
             .cursor_pointer()
-            .when(selected, |row| row.bg(rgb(0x2f2f33)))
+            .when(selected, |row| row.bg(theme.selection()))
+            .when(!selected, |row| row.hover(|style| style.bg(theme.hover())))
             .child(icon)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(14.))
+                    .text_size(text::BODY)
                     .truncate()
                     .child(app.name.clone()),
             )
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(13.))
-                    .text_color(rgb(0x8e8e93))
+                    .text_size(text::BODY)
+                    .text_color(theme.text_secondary())
                     .child("Application"),
             )
             .into_any_element()
@@ -252,6 +265,7 @@ impl Launcher {
 impl Render for Launcher {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_count += 1;
+        let theme = *Theme::global(cx);
         div()
             .id("launcher")
             .key_context("Launcher")
@@ -260,21 +274,22 @@ impl Render for Launcher {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(rgb(0x1f1f22))
-            .text_color(rgb(0xf2f2f4))
-            .font_family("Ubuntu")
-            .border_1()
-            .border_color(rgb(0x3a3a3f))
-            .rounded(px(20.))
+            .bg(theme.surface)
+            .text_color(theme.text())
+            .font_family(font::FAMILY)
+            .text_size(text::BODY)
+            .border(theme::size::BORDER)
+            .border_color(theme.border())
+            .rounded(radius::WINDOW)
             .on_action(cx.listener(Self::next))
             .on_action(cx.listener(Self::previous))
             .on_action(cx.listener(Self::launch))
             .on_action(cx.listener(Self::dismiss))
             .child(
                 div()
-                    .h(px(60.))
+                    .h(theme::size::HEADER_HEIGHT)
                     .flex_shrink_0()
-                    .px(px(20.))
+                    .px(space::XL)
                     .flex()
                     .items_center()
                     .child(self.input.clone()),
@@ -286,25 +301,24 @@ impl Render for Launcher {
                     .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap(px(8.))
+                    .gap(space::M)
                     .child(
                         div()
                             .id("empty-results")
                             .role(Role::Label)
                             .aria_value("No applications found")
-                            .text_size(px(16.))
+                            .text_size(text::TITLE)
                             .child("No applications found"),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .text_color(rgb(0x989aa4))
+                            .text_color(theme.text_secondary())
                             .child("Try a different name or keyword"),
                     )
                     .into_any_element()
             } else {
                 // One empty trailing row lets the last result scroll above the
-                // floating action button while the list still reaches the bottom edge.
+                // floating pills while the list still reaches the bottom edge.
                 uniform_list(
                     "applications",
                     self.results.len() + 1,
@@ -314,77 +328,44 @@ impl Render for Launcher {
                                 if position < this.results.len() {
                                     this.row(position, cx)
                                 } else {
-                                    div().h(ROW_HEIGHT).into_any_element()
+                                    div().h(theme::size::ROW_HEIGHT).into_any_element()
                                 }
                             })
                             .collect()
                     }),
                 )
                 .track_scroll(&self.scroll)
-                .px(px(8.))
+                .px(space::M)
                 .flex_1()
                 .into_any_element()
             })
             .when_some(self.error.clone(), |root, error| {
                 root.child(
                     div()
-                        .px(px(20.))
-                        .py(px(8.))
-                        .text_size(px(12.))
-                        .text_color(rgb(0xffb0aa))
+                        .px(space::XL)
+                        .py(space::M)
+                        .text_size(text::SMALL)
+                        .text_color(theme.red)
                         .child(error),
                 )
             })
             .when_some(self.notice.clone(), |root, notice| {
                 root.child(
-                    div()
-                        .absolute()
-                        .bottom(px(8.))
-                        .left(px(8.))
-                        .max_w(px(500.))
-                        .h(px(36.))
-                        .px(px(14.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(rgb(0x3a3a3f))
-                        .bg(rgb(0x26262a))
-                        .flex()
-                        .items_center()
-                        .text_size(px(12.))
-                        .text_color(rgb(0xc7c7cc))
-                        .child(div().truncate().child(notice)),
+                    div().absolute().bottom(space::M).left(space::M).child(
+                        ui::pill(&theme).max_w(theme::size::TOAST_MAX_WIDTH).child(
+                            div()
+                                .min_w_0()
+                                .px(space::M)
+                                .text_size(text::SMALL)
+                                .truncate()
+                                .child(notice),
+                        ),
+                    ),
                 )
             })
-            .child(
-                div().absolute().bottom(px(8.)).right(px(8.)).child(
-                    div()
-                        .h(px(36.))
-                        .pl(px(14.))
-                        .pr(px(6.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(rgb(0x3a3a3f))
-                        .bg(rgb(0x26262a))
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .text_size(px(13.))
-                        .child("Open Application")
-                        .child(
-                            div()
-                                .size(px(22.))
-                                .rounded(px(6.))
-                                .border_1()
-                                .border_color(rgb(0x4a4a50))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_size(px(12.))
-                                .text_color(rgb(0xc7c7cc))
-                                .child("↵"),
-                        ),
-                ),
-            )
+            .child(div().absolute().bottom(space::M).right(space::M).child(
+                ui::pill(&theme).child(ui::action_button("Open Application", &["↵"], &theme)),
+            ))
     }
 }
 
@@ -458,7 +439,11 @@ fn show_window(cx: &mut App) -> Result<()> {
         return Ok(());
     }
     let view = cx.global::<Runtime>().view.clone();
-    let bounds = Bounds::centered(None, size(px(720.), px(480.)), cx);
+    let bounds = Bounds::centered(
+        None,
+        size(theme::size::WINDOW_WIDTH, theme::size::WINDOW_HEIGHT),
+        cx,
+    );
     let window = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -683,6 +668,8 @@ fn main() -> Result<()> {
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         cx.set_app_identity(setup::APP_ID, "klauncher");
+        font::load(cx);
+        Theme::apply(cx.window_appearance(), cx);
         input::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("down", Next, Some("Launcher")),
