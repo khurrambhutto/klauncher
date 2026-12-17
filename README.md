@@ -20,6 +20,8 @@ Each release also lists SHA-256 checksums. Running a window needs a working Vulk
 
 Flatpak and Snap are not offered. Their sandboxes cannot list and start the applications installed on the host system, which is the launcher's main job.
 
+To upgrade, install the new package the same way. The background process keeps running the old version until you run `klauncher --quit`; the next Alt+Space starts the new one.
+
 ## First run
 
 Open klauncher from the application menu, or run the AppImage, once. The first run does the following and shows the result at the bottom of the window:
@@ -38,7 +40,7 @@ Setup runs once. To run it again, for example after moving the AppImage, run `kl
 
 ## Use
 
-Type an application name, use Up and Down to select a result, and press Enter to open it. Escape hides the window while the process keeps running. Ctrl+Q quits the process.
+Type an application name, use Up and Down to select a result, and press Enter to open it. The window hides as soon as you press Enter; if the application cannot start, it reopens with the error. Escape clears the search, and a second Escape hides the window. Clicking or switching to another window also hides it. The process keeps running after the window hides. Ctrl+Q quits the process.
 
 ```sh
 klauncher --toggle          # show or hide the window, starting klauncher if needed

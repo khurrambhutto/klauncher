@@ -40,8 +40,8 @@ strip = true
 [package.metadata.deb]
 section = "utils"
 priority = "optional"
-# GPUI loads Vulkan at run time, and launching uses the gio command.
-depends = "$auto, libglib2.0-bin, libvulkan1"
+# GPUI loads Vulkan at run time.
+depends = "$auto, libvulkan1"
 extended-description = """\
 Search and open applications from the keyboard. The first run sets up the \
 Alt+Space shortcut and starts klauncher at login."""

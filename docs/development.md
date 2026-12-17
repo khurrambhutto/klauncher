@@ -2,7 +2,7 @@
 
 The first implementation uses GPUI at Zed commit `e5bdd01cd819d6348ae764e69218adfee3d7edab` and Rust 1.97.1. It is a launcher prototype, with application discovery, ranked Unicode search, a virtualized result list, desktop icons with a letter fallback, mouse actions, keyboard actions, and a persistent process controlled through a private Unix socket.
 
-GIO discovers desktop entries and applies visibility rules. The launcher delegates desktop `Exec` interpretation to `gio launch`, which handles quoting and field codes. It resolves icons once during startup. The current icon lookup covers common hicolor, Yaru, and Adwaita application locations and absolute paths; it does not implement the complete icon-theme specification. The catalog is refreshed by restarting the process.
+GIO discovers desktop entries and applies visibility rules. The launcher starts applications with GIO's `DesktopAppInfo`, which handles `Exec` quoting, field codes, terminals, and D-Bus activation. Launched applications inherit the launcher's standard streams, so a long-running application cannot hold a launcher pipe open. It resolves icons once during startup. The current icon lookup covers common hicolor, Yaru, and Adwaita application locations and absolute paths; it does not implement the complete icon-theme specification. The catalog is refreshed by restarting the process.
 
 The custom input adapts GPUI's Apache-licensed input example. It retains grapheme movement, UTF-16 input-method offsets, composition ranges, selection, and clipboard operations. This preserves the framework input path but does not prove all of those behaviors on a physical keyboard or input method.
 
@@ -25,7 +25,7 @@ Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland 
 | `packaging/` | Desktop entry, AppStream metadata, icons, AUR recipe |
 | `.github/workflows/` | CI checks and the tagged release build |
 
-Linux GPUI's app-level activate/hide methods are unimplemented in the pinned source. This launcher instead activates a native window, removes it to hide, retains the view entity, and creates a new window to show it again. GPUI uses explicit quit mode so closing the last window does not stop the command endpoint. Requests wake the UI through an asynchronous channel; the control path has no polling timer.
+Linux GPUI's app-level activate/hide methods are unimplemented in the pinned source. This launcher instead activates a native window, removes it to hide, retains the view entity, and creates a new window to show it again. GPUI uses explicit quit mode so closing the last window does not stop the command endpoint. Requests wake the UI through an asynchronous channel; the control path has no polling timer. The window hides when it loses activation for 150 ms. The delay keeps an X11 key grab, such as the shortcut itself, from hiding and reopening the window; on Wayland activation follows keyboard focus.
 
 ## Remaining platform gates
 

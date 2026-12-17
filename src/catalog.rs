@@ -50,6 +50,21 @@ pub fn discover() -> Vec<Application> {
     apps
 }
 
+/// Starts an application through GIO, which interprets `Exec` field codes, quoting,
+/// `Terminal=true` and D-Bus activation. The new process inherits the launcher's
+/// standard streams, so no pipe is left waiting for the application to exit.
+pub fn launch(app: &Application) -> anyhow::Result<()> {
+    // GIO refuses to load an entry whose desktop file or program has gone away.
+    let info = gio::DesktopAppInfo::from_filename(&app.desktop_file).ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} can no longer be opened: its desktop entry or program is missing",
+            app.name
+        )
+    })?;
+    info.launch_uris(&[], None::<&gio::AppLaunchContext>)?;
+    Ok(())
+}
+
 pub fn search(apps: &[Application], query: &str) -> Vec<usize> {
     let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     if terms.is_empty() {
@@ -176,5 +191,40 @@ mod tests {
     fn unicode_subsequence_does_not_split_utf8() {
         assert!(subsequence("é文", "Café 文書"));
         assert!(!subsequence("文é", "Café 文書"));
+    }
+    #[test]
+    fn launch_returns_while_the_application_keeps_running() {
+        let dir = std::env::temp_dir().join(format!("klauncher-launch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("started");
+        let desktop_file = dir.join("long-running.desktop");
+        std::fs::write(
+            &desktop_file,
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Long running\nExec=sh -c 'echo $$ > \"$0\"; exec sleep 30' {}\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        let mut target = app("Long running", "");
+        target.desktop_file = desktop_file;
+
+        let started = std::time::Instant::now();
+        launch(&target).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let pid = loop {
+            if let Ok(pid) = std::fs::read_to_string(&marker)
+                && !pid.trim().is_empty()
+            {
+                break pid.trim().to_owned();
+            }
+            assert!(started.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let _ = std::process::Command::new("kill").arg(pid).status();
+        std::fs::remove_dir_all(dir).unwrap();
+
+        target.desktop_file = PathBuf::from("/nonexistent/klauncher.desktop");
+        assert!(launch(&target).is_err());
     }
 }

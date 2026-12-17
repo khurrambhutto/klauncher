@@ -41,7 +41,6 @@ struct Launcher {
     selected: usize,
     scroll: UniformListScrollHandle,
     error: Option<String>,
-    launching: bool,
     render_count: u64,
     /// One-time message about desktop setup, such as the shortcut to use.
     notice: Option<String>,
@@ -71,7 +70,6 @@ impl Launcher {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             error: None,
-            launching: false,
             render_count: 0,
             notice: None,
             _input_subscription: subscription,
@@ -99,6 +97,8 @@ impl Launcher {
             Some(cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     window.focus(&this.input.focus_handle(cx), cx);
+                } else {
+                    hide_after_focus_loss(window, cx);
                 }
             }));
         window.on_window_should_close(cx, |_, cx| {
@@ -136,13 +136,26 @@ impl Launcher {
             cx.propagate();
             return;
         }
+        // Like Raycast, the first Escape clears the search and the next one hides.
+        if !self.query.is_empty() {
+            self.input
+                .update(cx, |input, cx| input.set_text("", window, cx));
+            self.update_results(String::new(), cx);
+            return;
+        }
+        self.close(window, cx);
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.notice = None;
         window.remove_window();
         cx.update_global::<Runtime, _>(|runtime, _| runtime.window = None);
     }
 
-    fn launch(&mut self, _: &Launch, _: &mut Window, cx: &mut Context<Self>) {
-        if self.launching || self.input.read(cx).is_composing() {
+    /// Hides the window at once and starts the application in the background.
+    /// A failed launch reopens the window with the error.
+    fn launch(&mut self, _: &Launch, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.read(cx).is_composing() {
             cx.propagate();
             return;
         }
@@ -150,35 +163,24 @@ impl Launcher {
             return;
         };
         let app = self.apps[*index].clone();
-        self.launching = true;
         self.error = None;
-        cx.notify();
-        let task = cx.background_executor().spawn(async move {
-            // GIO interprets desktop Exec field codes, quoting, terminal and D-Bus activation.
-            let output = std::process::Command::new("gio")
-                .arg("launch")
-                .arg(&app.desktop_file)
-                .output()
-                .context("Could not start gio launch")?;
-            if !output.status.success() {
-                bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
-            }
-            Ok::<_, anyhow::Error>(())
-        });
+        self.close(window, cx);
+        let task = cx
+            .background_executor()
+            .spawn(async move { catalog::launch(&app) });
         cx.spawn(async move |view, cx| {
-            let result = task.await;
-            let succeeded = result.is_ok();
-            let _ = view.update(cx, |this, cx| {
-                this.launching = false;
-                if succeeded {
-                    this.notice = None;
+            let Err(error) = task.await else {
+                return;
+            };
+            log::warn!("Launch failed: {error:#}");
+            cx.update(|cx| {
+                if show_window(cx).is_ok() {
+                    let _ = view.update(cx, |this, cx| {
+                        this.error = Some(error.to_string());
+                        cx.notify();
+                    });
                 }
-                this.error = result.err().map(|error| error.to_string());
-                cx.notify();
             });
-            if succeeded {
-                cx.update(hide_window);
-            }
         })
         .detach();
     }
@@ -367,11 +369,7 @@ impl Render for Launcher {
                         .items_center()
                         .gap(px(10.))
                         .text_size(px(13.))
-                        .child(if self.launching {
-                            "Opening…"
-                        } else {
-                            "Open Application"
-                        })
+                        .child("Open Application")
                         .child(
                             div()
                                 .size(px(22.))
@@ -395,6 +393,30 @@ fn hide_window(cx: &mut App) {
     if let Some(window) = window {
         let _ = window.update(cx, |_, window, _| window.remove_window());
     }
+}
+
+/// How long the window may stay inactive before it hides. On X11 a desktop key
+/// grab, such as the Alt+Space shortcut itself, briefly takes focus. The delay
+/// lets that shortcut toggle the window instead of hiding and reopening it.
+const FOCUS_LOSS_GRACE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Hides the window, as Raycast does, when the user clicks or switches away.
+fn hide_after_focus_loss(window: &mut Window, cx: &mut App) {
+    let Some(handle) = window.window_handle().downcast::<Launcher>() else {
+        return;
+    };
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(FOCUS_LOSS_GRACE).await;
+        cx.update(|cx| {
+            let still_inactive = handle
+                .update(cx, |_, window, _| !window.is_window_active())
+                .unwrap_or(false);
+            if still_inactive && cx.global::<Runtime>().window == Some(handle) {
+                hide_window(cx);
+            }
+        });
+    })
+    .detach();
 }
 
 fn unix_micros() -> u128 {
@@ -478,7 +500,7 @@ fn status(cx: &mut App) -> Value {
         "active":active,"input_focused":focused,"query":view.query,
         "applications":view.apps.len(),"matches":view.results.len(),
         "selected":view.results.get(view.selected).map(|index| &view.apps[*index].id),
-        "launching":view.launching,"launch_error":view.error,"render_count":view.render_count,
+        "launch_error":view.error,"render_count":view.render_count,
         "setup":cx.global::<Runtime>().setup})
 }
 
@@ -576,7 +598,7 @@ fn parse_args() -> Result<Option<ipc::Command>> {
         command = match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to hide, Ctrl+Q to quit.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
+                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to clear or hide, Ctrl+Q to quit.\nClicking outside the window hides it.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
                 );
                 return Ok(None);
             }
