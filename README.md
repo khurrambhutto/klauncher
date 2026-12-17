@@ -2,7 +2,7 @@
 
 A native Linux application launcher built with Rust and GPUI. Press Alt+Space, type part of an application's name, and press Enter to open it. Extensions, clipboard history, window management, and AI are future work.
 
-![klauncher showing the application list on GNOME Wayland](docs/screenshot.png)
+![klauncher showing the application list in the dark appearance](docs/screenshot.png)
 
 ## Install
 
