@@ -13,7 +13,7 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 
 ## Principles
 
-- **The search field comes first.** The 18 px query is the largest text in the window and has focus whenever the window opens. Nothing else competes with it: no divider under it, no heading above it.
+- **The search field comes first.** The 20 px query is the largest text in the window and has focus whenever the window opens. Nothing else competes with it: no divider under it, no heading above it.
 - **One foreground color at fixed alphas.** Text, labels, borders, selection, and hover are the foreground color at 100, 60, 40, 20, 10, and 5 percent. Color comes from application icons and status colors only. A theme is therefore a short list: two surfaces, a foreground, an accent, and status colors.
 - **Keyboard first, and the interface teaches its keys.** Every action on screen shows its shortcut in keycaps, such as `Open Application ↵`.
 - **Instant changes.** Selection, hover, and results change without animation. If motion is added later, keep it short and limit it to surfaces that appear, such as popovers: about 250 ms to open and 150 ms to close.
@@ -61,14 +61,18 @@ klauncher embeds Inter 4.1 Regular (400) and Medium (500) in the binary (`assets
 
 | Token | Size | Weight | Use |
 | --- | --- | --- | --- |
-| `text::SEARCH` | 18 px | 400 | Query and placeholder; line height 24 px |
-| `text::TITLE` | 16 px | 400 | Empty-state title |
-| `text::BODY` | 13 px | 400 | Row titles, accessories, descriptions (the window default) |
-| `text::SMALL` | 12 px | 400 | Pill buttons, toasts |
-| `text::CAPTION` | 11 px | 400 | Section labels, letter-icon fallback |
-| `text::KEYCAP` | 10 px | 500 | Keycap glyphs |
+| `text::SEARCH` | 20 px | 400 | Query and placeholder; line height 28 px |
+| `text::TITLE` | 17 px | 400 | Empty-state title |
+| `text::BODY` | 14 px | 400 | Row titles, accessories, descriptions (the window default) |
+| `text::SMALL` | 13 px | 400 | Pill buttons, toasts |
+| `text::CAPTION` | 12 px | 400 | Section labels, letter-icon fallback |
+| `text::KEYCAP` | 11 px | 500 | Keycap glyphs |
 
 Raycast sets the query at weight 350 and enables Inter's `ss03` feature. klauncher uses 400 because it bundles only the static Regular and Medium fonts, and it leaves the default OpenType features on.
+
+### Scale on Linux
+
+Every size here is one step larger than Raycast's: 14 px body text instead of 13, 44 px rows instead of 38, 28 px icons instead of 22, and a 780 × 510 window instead of 750 × 475. Raycast's values are macOS points drawn on high-density displays; at the 1× scale common on Linux desktops they read too small. Keep the proportions when changing a size: the icon about 64% of the row height, and body text half the icon size.
 
 ## Spacing
 
@@ -90,29 +94,29 @@ Spacing comes from one scale: `space::XXS` 2, `XS` 4, `S` 6, `M` 8, `L` 12, `XL`
 | Token | Value | Use |
 | --- | --- | --- |
 | `radius::WINDOW` | 20 px | Window corners |
-| `radius::ROW` | 10 px | Result rows, selection and hover fills |
-| `radius::ICON_FALLBACK` | 6 px | Letter icon when an app has no icon |
+| `radius::ROW` | 12 px | Result rows, selection and hover fills |
+| `radius::ICON_FALLBACK` | 8 px | Letter icon when an app has no icon |
 | `radius::KEYCAP` | 6 px | Keycaps |
 | full (`rounded_full`) | — | Pills and the buttons inside them |
 
-Nested shapes use a smaller radius than their container: window 20, row 10, keycap 6. Raycast uses 26 px for the window to match macOS 26; 20 px sits closer to GNOME and KDE windows. Application icons are drawn bare at 22 px, with no tile or background behind them.
+Nested shapes use a smaller radius than their container: window 20, row 12, keycap 6. Raycast uses 26 px for the window to match macOS 26; 20 px sits closer to GNOME and KDE windows. Application icons are drawn bare at 28 px, with no tile or background behind them.
 
 ## Component sizes
 
 | Token | Value |
 | --- | --- |
-| `size::WINDOW_WIDTH` × `WINDOW_HEIGHT` | 750 × 475 px |
+| `size::WINDOW_WIDTH` × `WINDOW_HEIGHT` | 780 × 510 px |
 | `size::WINDOW_TOP_FRACTION` | 0.27: the top edge sits 27% of the way down the free vertical space |
-| `size::HEADER_HEIGHT` | 64 px search bar |
-| `size::SEARCH_FIELD_HEIGHT` | 32 px, with 4 px above and below a 24 px line |
-| `size::SECTION_HEIGHT` | 20 px section label row |
-| `size::ROW_HEIGHT` | 38 px |
-| `size::ICON` | 22 px |
-| `size::PILL_HEIGHT` | 36 px |
-| `size::BUTTON_HEIGHT` | 28 px |
-| `size::KEYCAP` | 18 px tall, at least 18 px wide |
+| `size::HEADER_HEIGHT` | 68 px search bar |
+| `size::SEARCH_FIELD_HEIGHT` | 36 px, with 4 px above and below a 28 px line |
+| `size::SECTION_HEIGHT` | 22 px section label row |
+| `size::ROW_HEIGHT` | 44 px |
+| `size::ICON` | 28 px |
+| `size::PILL_HEIGHT` | 40 px |
+| `size::BUTTON_HEIGHT` | 32 px |
+| `size::KEYCAP` | 20 px tall, at least 20 px wide |
 | `size::STATUS_DOT` | 8 px toast status dot |
-| `size::TOAST_MAX_WIDTH` | 440 px |
+| `size::TOAST_MAX_WIDTH` | 460 px |
 | `size::BORDER` | 1 px |
 | `size::CARET_WIDTH` | 2 px |
 | `size::UNDERLINE` | 1 px, under input-method composition text |
@@ -123,14 +127,14 @@ The window opens horizontally centered in the upper third of the primary display
 
 The window has three layers, from top to bottom:
 
-1. **Search bar.** 64 px tall, the query starting 16 px from the left edge, no divider below.
-2. **Section label.** A 20 px row with an 11 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Later sections such as Favorites and Suggestions use the same style.
+1. **Search bar.** 68 px tall, the query starting 16 px from the left edge, no divider below.
+2. **Section label.** A 22 px row with a 12 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Later sections such as Favorites and Suggestions use the same style.
 3. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
-4. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`. The left pill appears only when there is a toast.
+4. **Floating pills.** 40 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`. The left pill appears only when there is a toast.
 
 ### Toasts
 
-Messages go in the bottom-left pill, not in the list or under the search bar. A toast is one line of 12 px text, truncated at 440 px, with an 8 px status dot:
+Messages go in the bottom-left pill, not in the list or under the search bar. A toast is one line of 13 px text, truncated at 460 px, with an 8 px status dot:
 
 | Style | Dot | Use |
 | --- | --- | --- |
@@ -140,16 +144,16 @@ Messages go in the bottom-left pill, not in the list or under the search bar. A 
 
 A launch failure replaces the setup message. A failed launch reopens the window with its toast; the next search clears it, and hiding the window clears the setup message. Keep the full error text in the log and in `--status`, since the toast may truncate it.
 
-The empty state centers a 16 px title (`No applications found`) and a 13 px description in `text_secondary()`, 8 px apart.
+The empty state centers a 17 px title (`No applications found`) and a 14 px description in `text_secondary()`, 8 px apart.
 
 ## Components
 
 | Function | Draws |
 | --- | --- |
-| `ui::keycap(label, theme)` | One key: 18 px, radius 6, 1 px `border_strong()` outline, 10 px Medium glyph in `text_secondary()`, no fill |
+| `ui::keycap(label, theme)` | One key: 20 px, radius 6, 1 px `border_strong()` outline, 11 px Medium glyph in `text_secondary()`, no fill |
 | `ui::shortcut(keys, theme)` | Several keycaps, 2 px apart, for combinations such as `Ctrl` `K` |
-| `ui::pill(theme)` | The floating container: 36 px, fully rounded, 4 px padding, `surface_raised`, `border()` outline |
-| `ui::action_button(label, keys, theme)` | A 28 px button inside a pill: 12 px label, then its shortcut |
+| `ui::pill(theme)` | The floating container: 40 px, fully rounded, 4 px padding, `surface_raised`, `border()` outline |
+| `ui::action_button(label, keys, theme)` | A 32 px button inside a pill: 13 px label, then its shortcut |
 | `ui::Toast::render(theme)` | A pill with an optional status dot and one truncated line of text |
 
 ## Checking a change

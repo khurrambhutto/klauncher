@@ -144,21 +144,21 @@ pub mod font {
     }
 }
 
-/// Text sizes. Body text is 13 px; the scale is 10, 11, 12, 13, 16 and 18.
+/// Text sizes. Body text is 14 px; the scale is 11, 12, 13, 14, 17 and 20.
 pub mod text {
     use super::*;
     /// The query in the search field.
-    pub const SEARCH: Pixels = px(18.);
+    pub const SEARCH: Pixels = px(20.);
     /// The empty-state title.
-    pub const TITLE: Pixels = px(16.);
+    pub const TITLE: Pixels = px(17.);
     /// Row titles, accessories and descriptions.
-    pub const BODY: Pixels = px(13.);
+    pub const BODY: Pixels = px(14.);
     /// Pill buttons and toasts.
-    pub const SMALL: Pixels = px(12.);
+    pub const SMALL: Pixels = px(13.);
     /// Section labels.
-    pub const CAPTION: Pixels = px(11.);
+    pub const CAPTION: Pixels = px(12.);
     /// Keycap glyphs.
-    pub const KEYCAP: Pixels = px(10.);
+    pub const KEYCAP: Pixels = px(11.);
 }
 
 /// Spacing steps. Use these for padding, margins and gaps.
@@ -176,32 +176,32 @@ pub mod space {
 pub mod radius {
     use super::*;
     pub const WINDOW: Pixels = px(20.);
-    pub const ROW: Pixels = px(10.);
-    pub const ICON_FALLBACK: Pixels = px(6.);
+    pub const ROW: Pixels = px(12.);
+    pub const ICON_FALLBACK: Pixels = px(8.);
     pub const KEYCAP: Pixels = px(6.);
 }
 
 /// Component sizes.
 pub mod size {
     use super::*;
-    pub const WINDOW_WIDTH: Pixels = px(750.);
-    pub const WINDOW_HEIGHT: Pixels = px(475.);
+    pub const WINDOW_WIDTH: Pixels = px(780.);
+    pub const WINDOW_HEIGHT: Pixels = px(510.);
     /// Where the window's top edge sits within the free space above and below
     /// it, as in Raycast: the window opens in the upper third of the screen.
     pub const WINDOW_TOP_FRACTION: f32 = 0.27;
-    pub const HEADER_HEIGHT: Pixels = px(64.);
-    pub const SEARCH_FIELD_HEIGHT: Pixels = px(32.);
-    pub const SEARCH_LINE_HEIGHT: Pixels = px(24.);
-    pub const SECTION_HEIGHT: Pixels = px(20.);
+    pub const HEADER_HEIGHT: Pixels = px(68.);
+    pub const SEARCH_FIELD_HEIGHT: Pixels = px(36.);
+    pub const SEARCH_LINE_HEIGHT: Pixels = px(28.);
+    pub const SECTION_HEIGHT: Pixels = px(22.);
     pub const CARET_WIDTH: Pixels = px(2.);
     pub const UNDERLINE: Pixels = px(1.);
-    pub const ROW_HEIGHT: Pixels = px(38.);
-    pub const ICON: Pixels = px(22.);
-    pub const PILL_HEIGHT: Pixels = px(36.);
-    pub const BUTTON_HEIGHT: Pixels = px(28.);
-    pub const KEYCAP: Pixels = px(18.);
+    pub const ROW_HEIGHT: Pixels = px(44.);
+    pub const ICON: Pixels = px(28.);
+    pub const PILL_HEIGHT: Pixels = px(40.);
+    pub const BUTTON_HEIGHT: Pixels = px(32.);
+    pub const KEYCAP: Pixels = px(20.);
     pub const STATUS_DOT: Pixels = px(8.);
-    pub const TOAST_MAX_WIDTH: Pixels = px(440.);
+    pub const TOAST_MAX_WIDTH: Pixels = px(460.);
     pub const BORDER: Pixels = px(1.);
 }
 
