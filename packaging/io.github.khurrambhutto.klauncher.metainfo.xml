@@ -29,6 +29,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.2" date="2026-12-17">
+      <description>
+        <p>Opening an application no longer leaves the launcher stuck on "Opening…" while that application runs.</p>
+        <p>The window closes as soon as you press Enter, Escape clears the search before it closes the window, and clicking another window closes it.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-15"/>
   </releases>
 </component>
