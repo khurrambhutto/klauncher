@@ -12,7 +12,7 @@ const TOGGLE: &str = "toggle";
 
 pub enum Event {
     Toggle,
-    Notice(String),
+    Notice(crate::ui::Toast),
     Setup(Option<crate::setup::State>),
 }
 
@@ -40,9 +40,9 @@ pub fn listen(events: async_channel::Sender<Event>) {
             if let Err(error) = async_io::block_on(run(&events)) {
                 log::warn!("Global shortcut portal failed: {error}");
                 LISTENING.store(false, Ordering::SeqCst);
-                let _ = events.send_blocking(Event::Notice(format!(
+                let _ = events.send_blocking(Event::Notice(crate::ui::Toast::failure(format!(
                     "The global shortcut is unavailable: {error}"
-                )));
+                ))));
             }
         });
     if let Err(error) = spawned {
@@ -80,8 +80,10 @@ async fn run(events: &async_channel::Sender<Event>) -> ashpd::Result<()> {
         .filter(|trigger| !trigger.is_empty());
     let _ = events
         .send(Event::Notice(match trigger {
-            Some(trigger) => format!("{trigger} opens klauncher"),
-            None => "Assign a klauncher shortcut in your desktop's shortcut settings".into(),
+            Some(trigger) => crate::ui::Toast::success(format!("{trigger} opens klauncher")),
+            None => crate::ui::Toast::info(
+                "Assign a klauncher shortcut in your desktop's shortcut settings",
+            ),
         }))
         .await;
     let mut activated = portal.receive_activated().await?;

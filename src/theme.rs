@@ -200,6 +200,7 @@ pub mod size {
     pub const PILL_HEIGHT: Pixels = px(36.);
     pub const BUTTON_HEIGHT: Pixels = px(28.);
     pub const KEYCAP: Pixels = px(18.);
+    pub const STATUS_DOT: Pixels = px(8.);
     pub const TOAST_MAX_WIDTH: Pixels = px(440.);
     pub const BORDER: Pixels = px(1.);
 }

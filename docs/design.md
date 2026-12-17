@@ -111,6 +111,7 @@ Nested shapes use a smaller radius than their container: window 20, row 10, keyc
 | `size::PILL_HEIGHT` | 36 px |
 | `size::BUTTON_HEIGHT` | 28 px |
 | `size::KEYCAP` | 18 px tall, at least 18 px wide |
+| `size::STATUS_DOT` | 8 px toast status dot |
 | `size::TOAST_MAX_WIDTH` | 440 px |
 | `size::BORDER` | 1 px |
 | `size::CARET_WIDTH` | 2 px |
@@ -125,7 +126,19 @@ The window has three layers, from top to bottom:
 1. **Search bar.** 64 px tall, the query starting 16 px from the left edge, no divider below.
 2. **Section label.** A 20 px row with an 11 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Later sections such as Favorites and Suggestions use the same style.
 3. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
-4. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`.
+4. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`. The left pill appears only when there is a toast.
+
+### Toasts
+
+Messages go in the bottom-left pill, not in the list or under the search bar. A toast is one line of 12 px text, truncated at 440 px, with an 8 px status dot:
+
+| Style | Dot | Use |
+| --- | --- | --- |
+| `Toast::success` | `green` | Setup finished, for example `Alt+Space opens klauncher` |
+| `Toast::failure` | `red` | A launch or setup failure |
+| `Toast::info` | none | A step the user still has to take, such as binding a shortcut manually |
+
+A launch failure replaces the setup message. A failed launch reopens the window with its toast; the next search clears it, and hiding the window clears the setup message. Keep the full error text in the log and in `--status`, since the toast may truncate it.
 
 The empty state centers a 16 px title (`No applications found`) and a 13 px description in `text_secondary()`, 8 px apart.
 
@@ -137,6 +150,7 @@ The empty state centers a 16 px title (`No applications found`) and a 13 px desc
 | `ui::shortcut(keys, theme)` | Several keycaps, 2 px apart, for combinations such as `Ctrl` `K` |
 | `ui::pill(theme)` | The floating container: 36 px, fully rounded, 4 px padding, `surface_raised`, `border()` outline |
 | `ui::action_button(label, keys, theme)` | A 28 px button inside a pill: 12 px label, then its shortcut |
+| `ui::Toast::render(theme)` | A pill with an optional status dot and one truncated line of text |
 
 ## Checking a change
 

@@ -40,7 +40,7 @@ Setup runs once. To run it again, for example after moving the AppImage, run `kl
 
 ## Use
 
-Type an application name, use Up and Down to select a result, and press Enter to open it. The window hides as soon as you press Enter; if the application cannot start, it reopens with the error. Escape clears the search, and a second Escape hides the window. Clicking or switching to another window also hides it. The process keeps running after the window hides. Ctrl+Q quits the process.
+Type an application name, use Up and Down to select a result, and press Enter to open it. The window hides as soon as you press Enter; if the application cannot start, it reopens with the error at the bottom left. Escape clears the search, and a second Escape hides the window. Clicking or switching to another window also hides it. The process keeps running after the window hides. Ctrl+Q quits the process.
 
 ```sh
 klauncher --toggle          # show or hide the window, starting klauncher if needed

@@ -23,7 +23,7 @@ Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland 
 | `src/setup.rs` | First-run login autostart and global shortcut, `--setup`, `--remove-setup` |
 | `src/portal.rs` | GlobalShortcuts portal binding and activation forwarding |
 | `src/theme.rs` | Design tokens: palettes, derived colors, fonts, text sizes, spacing, radii, component sizes |
-| `src/ui.rs` | Shared components: pills, action buttons, keycaps |
+| `src/ui.rs` | Shared components: pills, action buttons, keycaps, toasts |
 | `assets/fonts/` | Bundled Inter font files |
 | `packaging/` | Desktop entry, AppStream metadata, icons, AUR recipe |
 | `.github/workflows/` | CI checks and the tagged release build |

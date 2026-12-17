@@ -44,7 +44,7 @@ struct Launcher {
     error: Option<String>,
     render_count: u64,
     /// One-time message about desktop setup, such as the shortcut to use.
-    notice: Option<String>,
+    notice: Option<ui::Toast>,
     _input_subscription: Subscription,
     window_subscriptions: Vec<Subscription>,
 }
@@ -193,6 +193,15 @@ impl Launcher {
             });
         })
         .detach();
+    }
+
+    /// The bottom-left message. A launch failure takes priority over the
+    /// first-run setup message.
+    fn toast(&self) -> Option<ui::Toast> {
+        self.error
+            .clone()
+            .map(ui::Toast::failure)
+            .or_else(|| self.notice.clone())
     }
 
     /// Names the list as Raycast does: every application before a search,
@@ -369,28 +378,13 @@ impl Render for Launcher {
                     .child(list)
                     .into_any_element()
             })
-            .when_some(self.error.clone(), |root, error| {
+            .when_some(self.toast(), |root, toast| {
                 root.child(
                     div()
-                        .px(space::XL)
-                        .py(space::M)
-                        .text_size(text::SMALL)
-                        .text_color(theme.red)
-                        .child(error),
-                )
-            })
-            .when_some(self.notice.clone(), |root, notice| {
-                root.child(
-                    div().absolute().bottom(space::M).left(space::M).child(
-                        ui::pill(&theme).max_w(theme::size::TOAST_MAX_WIDTH).child(
-                            div()
-                                .min_w_0()
-                                .px(space::M)
-                                .text_size(text::SMALL)
-                                .truncate()
-                                .child(notice),
-                        ),
-                    ),
+                        .absolute()
+                        .bottom(space::M)
+                        .left(space::M)
+                        .child(toast.render(&theme)),
                 )
             })
             .child(div().absolute().bottom(space::M).right(space::M).child(
@@ -541,9 +535,9 @@ fn start_integration(cx: &mut App, first_run: bool) {
                 let notice = match result {
                     Ok(state) => {
                         log::info!("Desktop setup: {}", state.summary());
-                        state.summary()
+                        state.toast()
                     }
-                    Err(error) => format!("Shortcut setup failed: {error:#}"),
+                    Err(error) => ui::Toast::failure(format!("Shortcut setup failed: {error:#}")),
                 };
                 let _ = events.send(portal::Event::Notice(notice)).await;
             }

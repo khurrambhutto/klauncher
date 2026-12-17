@@ -51,6 +51,15 @@ pub struct State {
 
 impl State {
     /// A one-line description shown in the launcher and printed by `--setup`.
+    /// The first-run message: a success when the shortcut is ready, otherwise
+    /// the step the user still has to take.
+    pub fn toast(&self) -> crate::ui::Toast {
+        match &self.shortcut {
+            Shortcut::Gnome { .. } => crate::ui::Toast::success(self.summary()),
+            Shortcut::Portal | Shortcut::Manual { .. } => crate::ui::Toast::info(self.summary()),
+        }
+    }
+
     pub fn summary(&self) -> String {
         match &self.shortcut {
             Shortcut::Gnome { binding, .. } => format!("{} opens klauncher", describe(binding)),
