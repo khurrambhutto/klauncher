@@ -10,9 +10,9 @@ use anyhow::{Context as _, Result, bail};
 use catalog::Application;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, Context, Entity, Focusable, Global, KeyBinding,
-    Render, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window, WindowBounds,
-    WindowDecorations, WindowHandle, WindowOptions, actions, div, img, prelude::*, size,
-    uniform_list,
+    Pixels, Render, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
+    WindowBounds, WindowDecorations, WindowHandle, WindowOptions, actions, div, img, point,
+    prelude::*, size, uniform_list,
 };
 use input::TextInput;
 use serde_json::{Value, json};
@@ -195,6 +195,16 @@ impl Launcher {
         .detach();
     }
 
+    /// Names the list as Raycast does: every application before a search,
+    /// matches during one.
+    fn section_label(&self) -> &'static str {
+        if self.query.trim().is_empty() {
+            "Applications"
+        } else {
+            "Results"
+        }
+    }
+
     fn row(&self, position: usize, cx: &mut Context<Self>) -> AnyElement {
         let theme = *Theme::global(cx);
         let index = self.results[position];
@@ -319,7 +329,7 @@ impl Render for Launcher {
             } else {
                 // One empty trailing row lets the last result scroll above the
                 // floating pills while the list still reaches the bottom edge.
-                uniform_list(
+                let list = uniform_list(
                     "applications",
                     self.results.len() + 1,
                     cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -336,8 +346,28 @@ impl Render for Launcher {
                 )
                 .track_scroll(&self.scroll)
                 .px(space::M)
-                .flex_1()
-                .into_any_element()
+                .flex_1();
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .id("section-label")
+                            .role(Role::Label)
+                            .aria_value(self.section_label())
+                            .h(theme::size::SECTION_HEIGHT)
+                            .flex_shrink_0()
+                            .px(space::XL)
+                            .flex()
+                            .items_center()
+                            .text_size(text::CAPTION)
+                            .text_color(theme.text_secondary())
+                            .child(self.section_label()),
+                    )
+                    .child(list)
+                    .into_any_element()
             })
             .when_some(self.error.clone(), |root, error| {
                 root.child(
@@ -426,6 +456,22 @@ fn trace_first_frame(window: WindowHandle<Launcher>, started: Instant, cx: &mut 
     });
 }
 
+/// Places the window in the upper third of the primary display. X11 window
+/// managers honor the position; Wayland compositors choose their own.
+fn launcher_bounds(cx: &App) -> Bounds<Pixels> {
+    let window = size(theme::size::WINDOW_WIDTH, theme::size::WINDOW_HEIGHT);
+    let Some(display) = cx.primary_display() else {
+        return Bounds::centered(None, window, cx);
+    };
+    let area = display.visible_bounds();
+    let window = window.min(&area.size);
+    let origin = point(
+        area.origin.x + (area.size.width - window.width) / 2.,
+        area.origin.y + (area.size.height - window.height) * theme::size::WINDOW_TOP_FRACTION,
+    );
+    Bounds::new(origin, window)
+}
+
 fn show_window(cx: &mut App) -> Result<()> {
     let started = Instant::now();
     if let Some(window) = cx.global::<Runtime>().window
@@ -439,11 +485,7 @@ fn show_window(cx: &mut App) -> Result<()> {
         return Ok(());
     }
     let view = cx.global::<Runtime>().view.clone();
-    let bounds = Bounds::centered(
-        None,
-        size(theme::size::WINDOW_WIDTH, theme::size::WINDOW_HEIGHT),
-        cx,
-    );
+    let bounds = launcher_bounds(cx);
     let window = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

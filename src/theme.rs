@@ -186,9 +186,13 @@ pub mod size {
     use super::*;
     pub const WINDOW_WIDTH: Pixels = px(750.);
     pub const WINDOW_HEIGHT: Pixels = px(475.);
+    /// Where the window's top edge sits within the free space above and below
+    /// it, as in Raycast: the window opens in the upper third of the screen.
+    pub const WINDOW_TOP_FRACTION: f32 = 0.27;
     pub const HEADER_HEIGHT: Pixels = px(64.);
     pub const SEARCH_FIELD_HEIGHT: Pixels = px(32.);
     pub const SEARCH_LINE_HEIGHT: Pixels = px(24.);
+    pub const SECTION_HEIGHT: Pixels = px(20.);
     pub const CARET_WIDTH: Pixels = px(2.);
     pub const UNDERLINE: Pixels = px(1.);
     pub const ROW_HEIGHT: Pixels = px(38.);

@@ -102,8 +102,10 @@ Nested shapes use a smaller radius than their container: window 20, row 10, keyc
 | Token | Value |
 | --- | --- |
 | `size::WINDOW_WIDTH` × `WINDOW_HEIGHT` | 750 × 475 px |
+| `size::WINDOW_TOP_FRACTION` | 0.27: the top edge sits 27% of the way down the free vertical space |
 | `size::HEADER_HEIGHT` | 64 px search bar |
 | `size::SEARCH_FIELD_HEIGHT` | 32 px, with 4 px above and below a 24 px line |
+| `size::SECTION_HEIGHT` | 20 px section label row |
 | `size::ROW_HEIGHT` | 38 px |
 | `size::ICON` | 22 px |
 | `size::PILL_HEIGHT` | 36 px |
@@ -116,11 +118,14 @@ Nested shapes use a smaller radius than their container: window 20, row 10, keyc
 
 ## Layout
 
+The window opens horizontally centered in the upper third of the primary display, as Raycast does, so the results grow downward from where the eye lands. `launcher_bounds` in `src/main.rs` requests that position. Wayland compositors place windows themselves, and GNOME also centers the window under XWayland because GPUI sets no X11 position hint; other X11 window managers can honor it.
+
 The window has three layers, from top to bottom:
 
 1. **Search bar.** 64 px tall, the query starting 16 px from the left edge, no divider below.
-2. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
-3. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`.
+2. **Section label.** A 20 px row with an 11 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Later sections such as Favorites and Suggestions use the same style.
+3. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
+4. **Floating pills.** 36 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`.
 
 The empty state centers a 16 px title (`No applications found`) and a 13 px description in `text_secondary()`, 8 px apart.
 
