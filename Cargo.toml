@@ -1,6 +1,6 @@
 [package]
 name = "klauncher"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 rust-version = "1.97"
 description = "Native Linux application launcher"
@@ -22,11 +22,13 @@ gio = "=0.18.4"
 gpui = { git = "https://github.com/zed-industries/zed", rev = "e5bdd01cd819d6348ae764e69218adfee3d7edab" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "e5bdd01cd819d6348ae764e69218adfee3d7edab", default-features = false, features = ["wayland", "x11"] }
 log = "0.4"
+nucleo-matcher = "0.3.1"
 semver = "1.0.28"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3.27.0"
+unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 
 [profile.dev]
@@ -65,6 +67,8 @@ assets = [
     ["THIRD_PARTY.md", "usr/share/doc/klauncher/THIRD_PARTY.md", "644"],
     ["licenses/GPUI-APACHE-2.0.txt", "usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", "644"],
     ["licenses/Inter-OFL-1.1.txt", "usr/share/doc/klauncher/Inter-OFL-1.1.txt", "644"],
+    ["licenses/unicode-normalization.txt", "usr/share/doc/klauncher/unicode-normalization.txt", "644"],
+    ["licenses/nucleo-matcher-MPL-2.0.txt", "usr/share/doc/klauncher/nucleo-matcher-MPL-2.0.txt", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -86,6 +90,8 @@ assets = [
     { source = "THIRD_PARTY.md", dest = "/usr/share/doc/klauncher/THIRD_PARTY.md", mode = "644" },
     { source = "licenses/GPUI-APACHE-2.0.txt", dest = "/usr/share/doc/klauncher/GPUI-APACHE-2.0.txt", mode = "644" },
     { source = "licenses/Inter-OFL-1.1.txt", dest = "/usr/share/doc/klauncher/Inter-OFL-1.1.txt", mode = "644" },
+    { source = "licenses/unicode-normalization.txt", dest = "/usr/share/doc/klauncher/unicode-normalization.txt", mode = "644" },
+    { source = "licenses/nucleo-matcher-MPL-2.0.txt", dest = "/usr/share/doc/klauncher/nucleo-matcher-MPL-2.0.txt", mode = "644" },
 ]
 
 [package.metadata.generate-rpm.requires]

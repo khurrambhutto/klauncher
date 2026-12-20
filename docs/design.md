@@ -6,7 +6,7 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 
 ## Rules for changing the interface
 
-1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, `src/ui.rs`, or `src/update_ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
+1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, `src/ui.rs`, `src/search_ui.rs`, or `src/update_ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
 2. When a design needs a value that no token provides, add the token to `src/theme.rs` and document it here in the same change. Prefer an existing step over a new one.
 3. Build repeated pieces, such as pills, buttons, keycaps, and toasts, in `src/ui.rs`, and use them from the views.
 4. Check both appearances. See [Checking a change](#checking-a-change).
@@ -14,8 +14,8 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 ## Principles
 
 - **The search field comes first.** The 20 px query is the largest text in the window and has focus whenever the window opens. Nothing else competes with it: no divider under it, no heading above it.
-- **One foreground color at fixed alphas.** Text, labels, borders, selection, and hover are the foreground color at 100, 60, 40, 20, 10, and 5 percent. Color comes from application icons and status colors only. A theme is therefore a short list: two surfaces, a foreground, an accent, and status colors.
-- **Keyboard first, and the interface teaches its keys.** Every action on screen shows its shortcut in keycaps, such as `Open Application ↵`.
+- **One foreground color at fixed alphas.** Text, labels, borders, selection, and hover are the foreground color at 100, 60, 40, 20, 10, and 5 percent. Color comes from application icons, match highlights, selection in the input and status colors. A theme is therefore a short list: two surfaces, a foreground, an accent, and status colors.
+- **Keyboard first, and the interface teaches its keys.** Every action on screen shows its shortcut in keycaps, such as `Open ↵`.
 - **Instant changes.** Selection, hover, and results change without animation. If motion is added later, keep it short and limit it to surfaces that appear, such as popovers: about 250 ms to open and 150 ms to close.
 - **Follow the desktop.** The window follows the desktop's light or dark style, and ships its own font so it looks the same on every distribution.
 
@@ -28,7 +28,7 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 | `surface` | `#1E1E21` | `#F5F5F7` | Window background |
 | `surface_raised` | `#2A2A2E` | `#FFFFFF` | Opaque layers floating over the list, such as pills |
 | foreground | `#FFFFFF` | `#000000` | Base of every derived color below |
-| `accent` | `#4FA3F8` | `#138AF2` | Text selection in the search field; future focus and links |
+| `accent` | `#4FA3F8` | `#138AF2` | Text selection in the search field and matching result characters |
 | `red` | `#FF6363` | `#B12424` | Failures |
 | `green` | `#59D499` | `#006B4F` | Success |
 
@@ -111,6 +111,8 @@ Nested shapes use a smaller radius than their container: window 20, row 12, keyc
 | `size::SEARCH_FIELD_HEIGHT` | 36 px, with 4 px above and below a 28 px line |
 | `size::SECTION_HEIGHT` | 22 px section label row |
 | `size::ROW_HEIGHT` | 44 px |
+| `size::RESULT_TITLE_LINE` | 20 px title line in a two-line result |
+| `size::RESULT_DETAIL_LINE` | 16 px matching alias or metadata line |
 | `size::ICON` | 28 px |
 | `size::PILL_HEIGHT` | 40 px |
 | `size::BUTTON_HEIGHT` | 32 px |
@@ -125,12 +127,18 @@ Nested shapes use a smaller radius than their container: window 20, row 12, keyc
 
 The window opens horizontally centered in the upper third of the primary display, as Raycast does, so the results grow downward from where the eye lands. `launcher_bounds` in `src/main.rs` requests that position. Wayland compositors place windows themselves, and GNOME also centers the window under XWayland because GPUI sets no X11 position hint; other X11 window managers can honor it.
 
-The window has three layers, from top to bottom:
+The window has four parts.
 
 1. **Search bar.** 68 px tall, the query starting 16 px from the left edge, no divider below.
-2. **Section label.** A 22 px row with a 12 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Later sections such as Favorites and Suggestions use the same style.
+2. **Section label.** A 22 px row with a 12 px label in `text_secondary()`, aligned with the row icons 16 px from the window edge: `Applications` before a search, `Results` during one. It stays in place while the list scrolls. Action lists use the same section label for the selected app or current menu.
 3. **Result list.** A virtualized list, 8 px from the window sides. It runs to the bottom edge. A trailing empty row lets the last result scroll clear of the floating pills.
-4. **Floating pills.** 40 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds the primary action, `Open Application ↵`. The left pill appears only when there is a toast.
+4. **Floating pills.** 40 px tall, 8 px from the bottom and sides, drawn over the list on `surface_raised` with a `border()` outline. The right pill holds `Open ↵` and `Actions Ctrl K`. Inside a menu it shows the current action and `Back Esc`. The left pill appears for a toast or an available update.
+
+### Search results and actions
+
+Rows keep the same height for all search modes. Use the accent and Inter Medium for matches, highlighting whole graphemes. When the alias or desktop metadata matched, use a second caption line with the matching text below the title. Otherwise an assigned alias sits beside the title in secondary text. Right-aligned accessories identify favorites and up to five suggestions.
+
+The actions menu replaces the list and keeps the input focused. Each choice uses the row fill, hover, keycaps and spacing from the main list. Alias editing reuses the input, changing its placeholder and accessible name. Escape restores the original query. With no matches the center offers Copy Query and Search Sensitivity, and the primary action becomes Show All.
 
 ### Toasts
 
@@ -158,7 +166,7 @@ The empty state centers a 17 px title (`No applications found`) and a 14 px desc
 
 ### Release updates
 
-The update button uses the 40 px pill height for both dimensions and a 20 px outlined circle around the arrow. It sits at the bottom left with the standard 8 px inset. Toasts move one button width plus 8 px to the right. The floating panel above the button uses `size::UPDATE_WIDTH` (320 px), `surface_raised`, row corners and 16 px padding. While open, its action takes over Enter and the Open Application pill disappears.
+The update button uses the 40 px pill height for both dimensions and a 20 px outlined circle around the arrow. It sits at the bottom left with the standard 8 px inset. Toasts move one button width plus 8 px to the right. The floating panel above the button uses `size::UPDATE_WIDTH` (320 px), `surface_raised`, row corners and 16 px padding. While open, its action takes over Enter and the action pill disappears.
 
 ## Checking a change
 

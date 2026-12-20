@@ -2,6 +2,8 @@ mod catalog;
 mod input;
 mod ipc;
 mod portal;
+mod search_state;
+mod search_ui;
 mod setup;
 mod theme;
 mod ui;
@@ -9,7 +11,7 @@ mod update;
 mod update_ui;
 
 use anyhow::{Context as _, Result, bail};
-use catalog::Application;
+use catalog::{Hit, Snapshot};
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, Context, Entity, Focusable, Global, KeyBinding,
     Pixels, Render, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
@@ -17,6 +19,8 @@ use gpui::{
     prelude::*, size, uniform_list,
 };
 use input::TextInput;
+use search_state::SearchState;
+use search_ui::{Menu, SearchAction};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -40,9 +44,14 @@ impl Global for Runtime {}
 
 struct Launcher {
     input: Entity<TextInput>,
-    apps: Vec<Application>,
-    icons: Vec<Option<PathBuf>>,
-    results: Vec<usize>,
+    catalog: Snapshot,
+    results: Vec<Hit>,
+    state: SearchState,
+    saves: Option<async_channel::Sender<SearchState>>,
+    storage_error: Option<String>,
+    feedback: Option<ui::Toast>,
+    menu: Option<Menu>,
+    editing_alias: Option<String>,
     query: String,
     selected: usize,
     scroll: UniformListScrollHandle,
@@ -56,19 +65,33 @@ struct Launcher {
 }
 
 impl Launcher {
-    fn new(apps: Vec<Application>, icons: Vec<Option<PathBuf>>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        mut catalog: Snapshot,
+        state: SearchState,
+        saves: Option<async_channel::Sender<SearchState>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        catalog.apply_aliases(&state);
+        let results = catalog.search("", &state);
         let input = cx.new(TextInput::new);
         let subscription = cx.observe(&input, |this, input, cx| {
             let query = input.read(cx).text().to_owned();
-            if this.query != query {
+            if this.editing_alias.is_none() && this.query != query {
                 this.update_results(query, cx);
             }
         });
         Self {
             input,
-            results: (0..apps.len()).collect(),
-            apps,
-            icons,
+            results,
+            catalog,
+            state,
+            feedback: None,
+            storage_error: saves
+                .is_none()
+                .then(|| "Cannot read search data. Changes are temporary.".into()),
+            saves,
+            menu: None,
+            editing_alias: None,
             query: String::new(),
             selected: 0,
             scroll: UniformListScrollHandle::new(),
@@ -83,34 +106,59 @@ impl Launcher {
 
     fn update_results(&mut self, query: String, cx: &mut Context<Self>) {
         self.updates.open = false;
+        self.menu = None;
+        self.feedback = None;
         self.query = query;
-        self.results = catalog::search(&self.apps, &self.query);
-        self.selected = 0;
         self.error = None;
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-        cx.notify();
+        self.rerank(None, cx);
     }
 
-    fn refresh(&mut self, snapshot: catalog::Snapshot, cx: &mut Context<Self>) {
-        let selected = self.results.get(self.selected).map(|&i| &self.apps[i].id);
-        let results = catalog::search(&snapshot.apps, &self.query);
-        let position =
-            selected.and_then(|id| results.iter().position(|&i| snapshot.apps[i].id == *id));
-        self.apps = snapshot.apps;
-        self.icons = snapshot.icons;
-        self.results = results;
-        self.selected = position.unwrap_or(0);
+    fn selected_app(&self) -> Option<&catalog::Application> {
+        self.results
+            .get(self.selected)
+            .map(|hit| &self.catalog.apps[hit.index])
+    }
+
+    fn position_for(&self, id: &str) -> Option<usize> {
+        self.results
+            .iter()
+            .position(|hit| self.catalog.apps[hit.index].id == id)
+    }
+
+    fn rerank(&mut self, selected: Option<String>, cx: &mut Context<Self>) {
+        self.results = self.catalog.search(&self.query, &self.state);
+        self.selected = selected.and_then(|id| self.position_for(&id)).unwrap_or(0);
         self.scroll
             .scroll_to_item(self.selected, ScrollStrategy::Top);
         cx.notify();
     }
 
+    fn refresh(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
+        let selected = self.selected_app().map(|app| app.id.clone());
+        snapshot.apply_aliases(&self.state);
+        self.catalog = snapshot;
+        self.rerank(selected.clone(), cx);
+        // Never retarget an open action menu if its app disappeared.
+        if self.editing_alias.is_none()
+            && self.selected_app().map(|app| &app.id) != selected.as_ref()
+        {
+            self.menu = None;
+        }
+    }
+
+    fn set_query(&mut self, query: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing_alias = None;
+        self.input.update(cx, |input, cx| {
+            input.set_alias_mode(false);
+            input.set_text(&query, window, cx);
+        });
+        self.update_results(query, cx);
+    }
+
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title("klauncher");
         // Every show starts from an empty search, whichever way the last window closed.
-        self.input
-            .update(cx, |input, cx| input.set_text("", window, cx));
-        self.update_results(String::new(), cx);
+        self.set_query(String::new(), window, cx);
         window.focus(&self.input.focus_handle(cx), cx);
         Theme::apply(window.appearance(), cx);
         self.window_subscriptions = vec![
@@ -141,6 +189,11 @@ impl Launcher {
             return;
         }
         self.updates.open = false;
+        if let Some(menu) = &mut self.menu {
+            menu.navigate(true);
+            cx.notify();
+            return;
+        }
         self.selected = (self.selected + 1).min(self.results.len().saturating_sub(1));
         // Keep one row below the selection visible so the selection stays clear
         // of the floating action button.
@@ -149,12 +202,21 @@ impl Launcher {
         cx.notify();
     }
 
-    fn previous(&mut self, _: &Previous, _: &mut Window, cx: &mut Context<Self>) {
+    fn previous(&mut self, _: &Previous, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.read(cx).is_composing() {
             cx.propagate();
             return;
         }
         self.updates.open = false;
+        if let Some(menu) = &mut self.menu {
+            menu.navigate(false);
+            cx.notify();
+            return;
+        }
+        if self.selected == 0 && self.query.is_empty() && !self.state.history.is_empty() {
+            self.search_action(&SearchAction::History, window, cx);
+            return;
+        }
         self.selected = self.selected.saturating_sub(1);
         self.scroll
             .scroll_to_item(self.selected, ScrollStrategy::Top);
@@ -171,11 +233,13 @@ impl Launcher {
             cx.notify();
             return;
         }
+        if self.menu.is_some() {
+            self.close_menu(window, cx);
+            return;
+        }
         // Like Raycast, the first Escape clears the search and the next one hides.
         if !self.query.is_empty() {
-            self.input
-                .update(cx, |input, cx| input.set_text("", window, cx));
-            self.update_results(String::new(), cx);
+            self.set_query(String::new(), window, cx);
             return;
         }
         self.close(window, cx);
@@ -199,10 +263,18 @@ impl Launcher {
             self.install_update(cx);
             return;
         }
-        let Some(index) = self.results.get(self.selected) else {
+        if let Some(menu) = &self.menu {
+            if let Some(action) = menu.current() {
+                self.search_action(&action, window, cx);
+            }
+            return;
+        }
+        let Some(app) = self.selected_app().cloned() else {
+            self.set_query(String::new(), window, cx);
             return;
         };
-        let app = self.apps[*index].clone();
+        let id = app.id.clone();
+        let query = self.query.clone();
         self.error = None;
         self.close(window, cx);
         let task = cx
@@ -210,6 +282,12 @@ impl Launcher {
             .spawn(async move { catalog::launch(&app) });
         cx.spawn(async move |view, cx| {
             let Err(error) = task.await else {
+                let _ = view.update(cx, |this, cx| {
+                    let selected = this.selected_app().map(|app| app.id.clone());
+                    this.state.record(id, &query, search_state::now());
+                    this.persist();
+                    this.rerank(selected, cx);
+                });
                 return;
             };
             log::warn!("Launch failed: {error:#}");
@@ -231,6 +309,8 @@ impl Launcher {
         self.error
             .clone()
             .map(ui::Toast::failure)
+            .or_else(|| self.storage_error.clone().map(ui::Toast::failure))
+            .or_else(|| self.feedback.clone())
             .or_else(|| self.notice.clone())
     }
 
@@ -244,12 +324,25 @@ impl Launcher {
         }
     }
 
+    fn open_result(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Pointer and accessibility events can refer to the previous frame.
+        // Resolve the displayed app again after typing or a catalog refresh.
+        if self.menu.is_none()
+            && !self.updates.open
+            && let Some(position) = self.position_for(id)
+        {
+            self.selected = position;
+            self.launch(&Launch, window, cx);
+        }
+    }
+
     fn row(&self, position: usize, cx: &mut Context<Self>) -> AnyElement {
         let theme = *Theme::global(cx);
-        let index = self.results[position];
-        let app = &self.apps[index];
+        let hit = &self.results[position];
+        let index = hit.index;
+        let app = &self.catalog.apps[index];
         let selected = position == self.selected;
-        let icon = if let Some(path) = &self.icons[index] {
+        let icon = if let Some(path) = &self.catalog.icons[index] {
             img(path.clone()).size(theme::size::ICON).into_any_element()
         } else {
             div()
@@ -265,20 +358,20 @@ impl Launcher {
                 .into_any_element()
         };
         let weak = cx.weak_entity();
+        let id = gpui::SharedString::from(app.id.clone());
+        let click_id = id.clone();
         div()
-            .id(gpui::SharedString::from(app.id.clone()))
+            .id(id.clone())
             .role(Role::ListBoxOption)
             .accessibility_id(format!("app-{}", app.id))
             .aria_label(app.name.clone())
             .aria_selected(selected)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.selected = position;
-                this.launch(&Launch, window, cx);
+                this.open_result(&click_id, window, cx);
             }))
             .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                 let _ = weak.update(cx, |this, cx| {
-                    this.selected = position;
-                    this.launch(&Launch, window, cx);
+                    this.open_result(&id, window, cx);
                 });
             })
             .h(theme::size::ROW_HEIGHT)
@@ -292,21 +385,8 @@ impl Launcher {
             .when(selected, |row| row.bg(theme.selection()))
             .when(!selected, |row| row.hover(|style| style.bg(theme.hover())))
             .child(icon)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(text::BODY)
-                    .truncate()
-                    .child(app.name.clone()),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .text_size(text::BODY)
-                    .text_color(theme.text_secondary())
-                    .child("Application"),
-            )
+            .child(self.result_label(app, hit, theme))
+            .child(self.accessory(app, hit, theme))
             .into_any_element()
     }
 }
@@ -334,8 +414,12 @@ impl Render for Launcher {
             .on_action(cx.listener(Self::previous))
             .on_action(cx.listener(Self::launch))
             .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::search_action))
             .on_action(cx.listener(|this, _: &ToggleUpdate, _, cx| {
-                if this.input.read(cx).is_composing() || this.updates.available.is_none() {
+                if this.input.read(cx).is_composing()
+                    || this.menu.is_some()
+                    || this.updates.available.is_none()
+                {
                     cx.propagate();
                 } else {
                     this.updates.open = !this.updates.open;
@@ -351,28 +435,10 @@ impl Render for Launcher {
                     .items_center()
                     .child(self.input.clone()),
             )
-            .child(if self.results.is_empty() {
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(space::M)
-                    .child(
-                        div()
-                            .id("empty-results")
-                            .role(Role::Label)
-                            .aria_value("No applications found")
-                            .text_size(text::TITLE)
-                            .child("No applications found"),
-                    )
-                    .child(
-                        div()
-                            .text_color(theme.text_secondary())
-                            .child("Try a different name or keyword"),
-                    )
-                    .into_any_element()
+            .child(if let Some(menu) = &self.menu {
+                menu.render(theme, cx).into_any_element()
+            } else if self.results.is_empty() {
+                self.empty_results(theme, cx).into_any_element()
             } else {
                 // One empty trailing row lets the last result scroll above the
                 // floating pills while the list still reaches the bottom edge.
@@ -430,12 +496,12 @@ impl Render for Launcher {
                 )
             })
             .when(!self.updates.open, |root| {
-                root.child(div().absolute().bottom(space::M).right(space::M).child(
-                    ui::pill(&theme).child(ui::action_button("Open Application", &["↵"], &theme)),
-                ))
+                root.child(self.action_bar(theme, cx))
             })
-            .when_some(self.updates.available.as_ref(), |root, update| {
-                root.child(self.update_controls(update, theme, cx))
+            .when(self.menu.is_none(), |root| {
+                root.when_some(self.updates.available.as_ref(), |root, update| {
+                    root.child(self.update_controls(update, theme, cx))
+                })
             })
     }
 }
@@ -566,8 +632,10 @@ fn status(cx: &mut App) -> Value {
     let view = cx.global::<Runtime>().view.read(cx);
     json!({"pid":std::process::id(), "backend":cx.compositor_name(), "visible":visible,
         "active":active,"input_focused":focused,"query":view.query,
-        "applications":view.apps.len(),"matches":view.results.len(),
-        "selected":view.results.get(view.selected).map(|index| &view.apps[*index].id),
+        "applications":view.catalog.apps.len(),"matches":view.results.len(),
+        "selected":view.selected_app().map(|app| &app.id),
+        "menu":view.menu.as_ref().map(|menu| &menu.title),
+        "sensitivity":view.state.sensitivity, "storage_error":view.storage_error,
         "launch_error":view.error,"render_count":view.render_count,
         "setup":cx.global::<Runtime>().setup})
 }
@@ -632,9 +700,7 @@ fn handle_command(command: ipc::Command, cx: &mut App) -> Value {
             }
             if let (Some(query), Some(window)) = (query, cx.global::<Runtime>().window) {
                 let _ = window.update(cx, |view, window, cx| {
-                    view.input
-                        .update(cx, |input, cx| input.set_text(&query, window, cx));
-                    view.update_results(query, cx);
+                    view.set_query(query, window, cx);
                 });
             }
         }
@@ -666,16 +732,19 @@ fn parse_args() -> Result<Option<ipc::Command>> {
         command = match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to clear or hide, Ctrl+Q to quit.\nClicking outside the window hides it.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
+                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to clear or hide, Ctrl+K for actions, Ctrl+H for history, Ctrl+Q to quit.\nClicking outside the window hides it.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
                 );
                 return Ok(None);
             }
             "--list" => {
-                let apps = catalog::discover();
+                let mut catalog = Snapshot::list();
+                let state = SearchState::load()?;
+                catalog.apply_aliases(&state);
                 let query = args.collect::<Vec<_>>().join(" ");
-                let matches: Vec<_> = catalog::search(&apps, &query)
+                let matches: Vec<_> = catalog
+                    .search(&query, &state)
                     .into_iter()
-                    .map(|i| &apps[i])
+                    .map(|hit| &catalog.apps[hit.index])
                     .collect();
                 println!("{}", serde_json::to_string_pretty(&matches)?);
                 return Ok(None);
@@ -743,8 +812,17 @@ fn main() -> Result<()> {
     };
     let requests = server.requests.clone();
     let catalogs = catalog::watch();
-    let catalog::Snapshot { apps, icons } = catalogs.recv_blocking()?;
-    log::info!("Discovered {} applications", apps.len());
+    let catalog = catalogs.recv_blocking()?;
+    log::info!("Discovered {} applications", catalog.apps.len());
+    let (reports, storage_reports) = async_channel::bounded(1);
+    let (state, writer) = match SearchState::load() {
+        Ok(state) => (state, Some(search_state::Writer::start(reports))),
+        Err(err) => {
+            log::warn!("Search data unavailable: {err:#}");
+            (SearchState::default(), None)
+        }
+    };
+    let saves = writer.as_ref().map(|w| w.queue.clone());
     let (restart, restarting) = std::sync::mpsc::channel();
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
@@ -761,7 +839,18 @@ fn main() -> Result<()> {
             KeyBinding::new("ctrl-q", Quit, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let view = cx.new(|cx| Launcher::new(apps, icons, cx));
+        search_ui::bind_keys(cx);
+        let view = cx.new(|cx| Launcher::new(catalog, state, saves, cx));
+        let launcher = view.clone();
+        cx.spawn(async move |cx| {
+            while let Ok(error) = storage_reports.recv().await {
+                launcher.update(cx, |view, cx| {
+                    view.storage_error = error;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
         view.update(cx, Launcher::watch_updates);
         let launcher = view.clone();
         cx.spawn(async move |cx| {
@@ -798,6 +887,9 @@ fn main() -> Result<()> {
         })
         .detach();
     });
+    if let Some(writer) = writer {
+        writer.finish();
+    }
     drop(server);
     if let Ok(path) = restarting.try_recv() {
         std::process::Command::new(path)

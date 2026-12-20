@@ -35,7 +35,7 @@ actions!(
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
-    placeholder: SharedString,
+    alias_mode: bool,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -504,7 +504,7 @@ impl Element for TextElement {
         let theme = *Theme::global(cx);
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), theme.text_tertiary())
+            (input.placeholder(), theme.text_tertiary())
         } else {
             (content, style.color)
         };
@@ -636,9 +636,13 @@ impl Render for TextInput {
             .id("search-input")
             .role(gpui::Role::SearchInput)
             .accessibility_id("launcher-search")
-            .aria_label("Search applications")
+            .aria_label(if self.alias_mode {
+                "Application alias"
+            } else {
+                "Search applications"
+            })
             .aria_value(self.content.clone())
-            .aria_placeholder(self.placeholder.clone())
+            .aria_placeholder(self.placeholder())
             .on_a11y_action(gpui::AccessibleAction::SetValue, move |data, window, cx| {
                 if let Some(accesskit::ActionData::Value(value)) = data {
                     let _ = weak.update(cx, |input, cx| input.set_text(value, window, cx));
@@ -691,7 +695,7 @@ impl TextInput {
         Self {
             focus_handle: cx.focus_handle(),
             content: "".into(),
-            placeholder: "Search applications…".into(),
+            alias_mode: false,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -705,6 +709,17 @@ impl TextInput {
     }
     pub fn is_composing(&self) -> bool {
         self.marked_range.is_some()
+    }
+    pub fn set_alias_mode(&mut self, editing: bool) {
+        self.alias_mode = editing;
+    }
+    fn placeholder(&self) -> SharedString {
+        if self.alias_mode {
+            "Enter an alias…"
+        } else {
+            "Search applications…"
+        }
+        .into()
     }
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.marked_range = None;

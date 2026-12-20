@@ -16,3 +16,11 @@ in the binary unmodified.
 The launcher does not load the extracted macOS program or its bundled assets.
 Its design follows measurements of Raycast's interface, described in
 `docs/design.md`; it contains no Raycast code, icons, or artwork.
+
+Search uses the unmodified [nucleo-matcher 0.3.1 source](https://crates.io/crates/nucleo-matcher/0.3.1)
+from the nucleo project under the Mozilla Public License 2.0. The license is
+included in `licenses/nucleo-matcher-MPL-2.0.txt`.
+
+[unicode-normalization 0.1.26](https://crates.io/crates/unicode-normalization/0.1.26)
+provides Unicode normalization. Its MIT notice and the Unicode data license
+are included in `licenses/unicode-normalization.txt`.

@@ -29,6 +29,13 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.2" date="2026-12-20">
+      <description>
+        <p>Search by initials, keywords and aliases. Results highlight matches, tolerate typos and learn from successful launches.</p>
+        <p>Press Ctrl+K to manage favorites, hidden applications, search history and matching sensitivity.</p>
+        <p>klauncher checks for new stable releases automatically. Press Ctrl+U when an update is available to review it and update supported installations.</p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-20">
       <description>
         <p>Newly installed apps appear automatically, even while the launcher is hidden. Updated and removed desktop entries refresh in the same way.</p>

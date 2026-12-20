@@ -2,7 +2,9 @@
 
 The first implementation uses GPUI at Zed commit `e5bdd01cd819d6348ae764e69218adfee3d7edab` and Rust 1.97.1. It is a launcher prototype, with application discovery, ranked Unicode search, a virtualized result list, desktop icons with a letter fallback, mouse actions, keyboard actions, and a persistent process controlled through a private Unix socket.
 
-GIO discovers desktop entries and applies visibility rules. The launcher starts applications with GIO's `DesktopAppInfo`, which handles `Exec` quoting, field codes, terminals, and D-Bus activation. Launched applications inherit the launcher's standard streams, so a long-running application cannot hold a launcher pipe open. A worker with its own GLib main context uses GIO’s AppInfoMonitor to track desktop entry changes, batch notifications for 75 ms, and rebuild the application list and icons together. The current icon lookup covers common hicolor, Yaru, and Adwaita application locations and absolute paths; it does not implement the complete icon-theme specification. GPUI reapplies the current query and retains the selected desktop ID when it still matches.
+GIO discovers desktop entries and applies visibility rules. The launcher starts applications with GIO's `DesktopAppInfo`, which handles `Exec` quoting, field codes, terminals, and D-Bus activation. Launched applications inherit the launcher's standard streams, so a long-running application cannot hold a launcher pipe open. A worker with its own GLib main context uses GIO’s AppInfoMonitor to track desktop entry changes, batch notifications for 75 ms, and rebuild the application list and icons together. The current icon lookup covers common hicolor, Yaru, and Adwaita application locations and absolute paths; it does not implement the complete icon-theme specification. GPUI reapplies the current query and retains the selected desktop ID when it still matches. Mouse and accessibility clicks resolve the displayed ID against the latest results, so a delayed click cannot open the app that took its position.
+
+The catalog worker builds a Unicode search index alongside the icon list. The matcher checks contiguous text and initials, then scores fuzzy alignments with nucleo and checks whole-word spelling errors. Each normalized position maps back to the original grapheme for rendering. Every query term must match. Favorites, launch frequency, recency and remembered queries adjust the ordering of eligible apps by desktop ID. Exclusions apply before ranking. Preferences and history use a single background writer that atomically replaces a private JSON file and drains on normal shutdown. A malformed state file is preserved and the launcher warns that changes are temporary.
 
 The custom input adapts GPUI's Apache-licensed input example. It retains grapheme movement, UTF-16 input-method offsets, composition ranges, selection, and clipboard operations. This preserves the framework input path but does not prove all of those behaviors on a physical keyboard or input method.
 
@@ -12,12 +14,20 @@ On 2026-10-29, the launcher built and ran with native Wayland and with X11 under
 
 Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland results](verification/xwayland.json), including binary and source hashes. Three search unit tests and Clippy with warnings denied also passed. A [window capture](verification/launcher-xwayland.png) records the corrected result layout on XWayland.
 
+### Search checks on 2026-12-20
+
+In isolated application catalogs on GNOME Wayland and XWayland, AT-SPI actions opened the menu, added a favorite and launched a Unicode-named fixture. A failed launch showed an error and left the launch count and history unchanged. Both backends reported internal input focus on reopen. The Wayland window initially reported inactive while the XWayland window reported active.
+
+A separate virtual X11 display (Xvfb) covered synthetic keys and mouse input in light and dark mode, including aliases, hiding and restoring applications, sensitivity, query copying, clearing history and preserving settings across restart. Replaying an AT-SPI click across a query change targeted the same app after reordering and ignored a result that no longer matched. These checks do not establish physical keyboard, input method, screen reader or native Xorg support. The October verification files above still describe their original build.
+
 ## Code ownership
 
 | File | Responsibility |
 | --- | --- |
 | `src/main.rs` | Window lifecycle, launcher state, results, actions, command-line entry point |
-| `src/catalog.rs` | GIO application discovery, ranking, icon lookup |
+| `src/catalog.rs` | GIO application discovery, index, matching, ranking, highlights, icon lookup |
+| `src/search_state.rs` | Preferences, successful launch history and local persistence |
+| `src/search_ui.rs` | Search actions, alias editing, result labels, menus and empty state |
 | `src/input.rs` | Text input, selection, clipboard, GPUI input-method interface |
 | `src/ipc.rs` | Single-instance lock, private socket, bounded requests and replies |
 | `src/setup.rs` | First-run login autostart and global shortcut, `--setup`, `--remove-setup` |

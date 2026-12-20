@@ -50,6 +50,32 @@ Setup runs once. To run it again, for example after moving the AppImage, run `kl
 
 Type an application name, use Up and Down to select a result, and press Enter to open it. The window hides as soon as you press Enter; if the application cannot start, it reopens with the error at the bottom left. Escape clears the search, and a second Escape hides the window. Clicking or switching to another window also hides it. The process keeps running after the window hides. Ctrl+Q quits the process. The application list updates automatically when desktop entries are installed, changed, or removed, even while the window is hidden.
 
+### Search and shortcuts
+
+Type a name, initials like `vsc` for Visual Studio Code, or a few letters in order like `ffx` for Firefox. Case and Latin accents are ignored. You can combine terms in any order, including terms from a desktop entry’s generic name, keywords, executable or description. The result highlights the matching text. A second line shows matches outside the title.
+
+Press **Ctrl+K** or click **Actions** to see the available commands. Use Up and Down to select an action, Enter to apply it, and Escape to go back.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+F | Add or remove the selected application from Favorites |
+| Ctrl+E | Set or edit the selected application's alias. Leave it blank to remove it |
+| Ctrl+D | Hide the selected application from results |
+| Ctrl+I | Show hidden applications and restore one with Enter |
+| Ctrl+H | Recall a previous search. Up at the top of an empty search also opens history |
+| Ctrl+S | Choose Strict, Balanced or Broad matching |
+| Ctrl+Shift+C | Copy the query to the clipboard |
+
+Each application can have one unique alias, up to 128 bytes. Spaces are allowed. For example, you could assign `work mail` to your email client.
+
+**Balanced** is the default. It accepts fuzzy names and aliases and corrects one insertion, deletion, substitution or adjacent swap in a whole word for terms of 4–64 characters containing a letter. Numeric terms skip spelling correction. **Strict** keeps contiguous matches and initials. **Broad** also accepts fuzzy metadata and typos in three-character terms. If nothing matches, press Enter to show all visible applications, change sensitivity, or copy the query. These actions work locally.
+
+With an empty search, favorites come first, followed by suggestions based on recent and frequent launches. When you type, exact aliases and names take priority. Selecting an application teaches klauncher to prefer it for that query and, to a lesser extent, shorter prefixes. Only successful launches through klauncher count.
+
+Preferences and launch counts are stored in `$XDG_STATE_HOME/klauncher/search.json` (normally `~/.local/state/klauncher/search.json`). History keeps the latest 100 distinct successful queries of up to 512 bytes. To forget searches, counts and recent selections, choose **Actions → Clear Search and Launch History…** and confirm. This keeps favorites, aliases, hidden applications and sensitivity. The window and `--list` use the same saved preferences and ranking.
+
+### Command line
+
 ```sh
 klauncher --toggle          # show or hide the window, starting klauncher if needed
 klauncher --query terminal  # show the window with a search
@@ -60,7 +86,7 @@ klauncher --quit
 klauncher --list [QUERY]    # JSON list of matching applications, without a window
 ```
 
-`--status` reports the actual backend, window activation state, internal input focus, current query, selected result, and setup state. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
+`--status` reports the actual backend, window activation state, internal input focus, current query, selected result, and setup state. It also shows the open menu, sensitivity and any search storage error. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
 
 ## Build from source
 
@@ -73,7 +99,7 @@ cargo build --release --locked
 ./target/release/klauncher
 ```
 
-The debug build (`cargo build --locked`) compiles faster but opens its window several times more slowly. Set `KLAUNCHER_SKIP_SETUP=1` when running development builds that should not change desktop settings.
+The debug build (`cargo build --locked`) compiles faster but opens its window several times more slowly. Set `KLAUNCHER_SKIP_SETUP=1` when running development builds that should not change desktop settings. Use a temporary `XDG_STATE_HOME` to keep test launches and preferences separate from your regular search history.
 
 The application uses native Wayland when the environment names a Wayland display. To test the X11 backend under a Wayland desktop, quit the running instance and run `env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET ./target/release/klauncher`. This tests XWayland; a native Xorg desktop remains a separate test target.
 
