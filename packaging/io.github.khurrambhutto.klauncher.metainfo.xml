@@ -29,6 +29,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.1" date="2026-12-20">
+      <description>
+        <p>Newly installed apps appear automatically, even while the launcher is hidden. Updated and removed desktop entries refresh in the same way.</p>
+        <p>Background refreshes reuse icon lookups and keep your search and selection when the selected app still matches.</p>
+      </description>
+    </release>
     <release version="0.1.3" date="2026-12-17">
       <description>
         <p>A redesigned window: the bundled Inter font, larger icons and rows, a section label above the results, and a hover highlight.</p>

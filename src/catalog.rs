@@ -1,6 +1,10 @@
+use futures_util::FutureExt;
 use gio::prelude::*;
 use serde::Serialize;
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Application {
@@ -10,6 +14,41 @@ pub struct Application {
     pub executable: String,
     pub desktop_file: PathBuf,
     pub icon: Option<String>,
+}
+
+pub struct Snapshot {
+    pub apps: Vec<Application>,
+    pub icons: Vec<Option<PathBuf>>,
+}
+
+pub fn watch() -> async_channel::Receiver<Snapshot> {
+    let (updates, receiver) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        // GIO delivers monitor signals on the registering thread's GLib context.
+        gio::glib::MainContext::new().block_on(async move {
+            let monitor = gio::AppInfoMonitor::get();
+            let (changed, changes) = async_channel::bounded(1);
+            monitor.connect_changed(move |_| {
+                let _ = changed.try_send(());
+            });
+            loop {
+                // Enumerating again also re-arms GIO's change notification.
+                let apps = discover();
+                let icons = resolve_icons(&apps);
+                if updates.send(Snapshot { apps, icons }).await.is_err() {
+                    break;
+                }
+                futures_util::select! {
+                    _ = changes.recv().fuse() => {},
+                    _ = updates.closed().fuse() => break,
+                }
+                // Batch related desktop file writes from a package installation.
+                gio::glib::timeout_future(std::time::Duration::from_millis(75)).await;
+                let _ = changes.try_recv();
+            }
+        });
+    });
+    receiver
 }
 
 pub fn discover() -> Vec<Application> {
@@ -115,12 +154,28 @@ fn subsequence(needle: &str, haystack: &str) -> bool {
     next.is_none()
 }
 
-pub fn resolve_icon(icon: Option<&str>) -> Option<PathBuf> {
-    let icon = icon?;
-    let absolute = PathBuf::from(icon);
-    if absolute.is_absolute() && absolute.is_file() {
-        return Some(absolute);
-    }
+fn resolve_icons(apps: &[Application]) -> Vec<Option<PathBuf>> {
+    // Keep both hits and misses local to this scan so installed icons can change.
+    let mut cache = HashMap::new();
+    let mut dirs = None;
+    apps.iter()
+        .map(|app| {
+            let icon = app.icon.as_deref()?;
+            cache
+                .entry(icon)
+                .or_insert_with(|| {
+                    let path = PathBuf::from(icon);
+                    if path.is_absolute() && path.is_file() {
+                        return Some(path);
+                    }
+                    resolve_icon(icon, dirs.get_or_insert_with(icon_dirs))
+                })
+                .clone()
+        })
+        .collect()
+}
+
+fn icon_dirs() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("HOME") {
         roots.push(PathBuf::from(home).join(".local/share/icons"));
@@ -133,20 +188,28 @@ pub fn resolve_icon(icon: Option<&str>) -> Option<PathBuf> {
         ]
         .map(PathBuf::from),
     );
+    let mut dirs = Vec::new();
+    for root in roots {
+        for theme in ["hicolor", "Yaru", "Adwaita"] {
+            for size in ["48x48", "scalable", "64x64", "128x128", "256x256"] {
+                let dir = root.join(theme).join(size).join("apps");
+                if dir.is_dir() {
+                    dirs.push(dir);
+                }
+            }
+        }
+    }
+    dirs
+}
+
+fn resolve_icon(icon: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
     for name in icon.split_whitespace() {
-        for root in &roots {
-            for theme in ["hicolor", "Yaru", "Adwaita"] {
-                for size in ["48x48", "scalable", "64x64", "128x128", "256x256"] {
-                    for extension in ["png", "svg"] {
-                        let path = root
-                            .join(theme)
-                            .join(size)
-                            .join("apps")
-                            .join(format!("{name}.{extension}"));
-                        if path.is_file() {
-                            return Some(path);
-                        }
-                    }
+        let files = [format!("{name}.png"), format!("{name}.svg")];
+        for dir in dirs {
+            for file in &files {
+                let path = dir.join(file);
+                if path.is_file() {
+                    return Some(path);
                 }
             }
         }
@@ -171,6 +234,57 @@ mod tests {
             icon: None,
         }
     }
+    #[test]
+    fn catalog_tracks_install_and_removal() {
+        // GIO caches XDG paths process-wide. Give this test a private desktop.
+        let Ok(root) = std::env::var("KLAUNCHER_TEST_CATALOG_DIR") else {
+            let root =
+                std::env::temp_dir().join(format!("klauncher-catalog-{}", std::process::id()));
+            std::fs::create_dir(&root).unwrap();
+            std::fs::create_dir(root.join("applications")).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "catalog::tests::catalog_tracks_install_and_removal",
+                ])
+                .env("KLAUNCHER_TEST_CATALOG_DIR", &root)
+                .env("XDG_DATA_HOME", &root)
+                .env("XDG_DATA_DIRS", root.join("empty"))
+                .status()
+                .unwrap();
+            std::fs::remove_dir_all(root).unwrap();
+            assert!(status.success());
+            return;
+        };
+        let updates = watch();
+        let expect_count = |count| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                if let Ok(snapshot) = updates.try_recv()
+                    && snapshot.apps.len() == count
+                {
+                    assert_eq!(snapshot.icons.len(), count);
+                    return;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "expected {count} apps"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        expect_count(0);
+        let file = PathBuf::from(root).join("applications/fixture.desktop");
+        std::fs::write(
+            &file,
+            "[Desktop Entry]\nType=Application\nName=Fixture\nExec=/bin/true\n",
+        )
+        .unwrap();
+        expect_count(1);
+        std::fs::remove_file(file).unwrap();
+        expect_count(0);
+    }
+
     #[test]
     fn exact_and_prefix_names_rank_above_description_matches() {
         let apps = vec![

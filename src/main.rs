@@ -18,7 +18,6 @@ use input::TextInput;
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
-    sync::Arc,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use theme::{Theme, font, radius, space, text};
@@ -35,7 +34,7 @@ impl Global for Runtime {}
 
 struct Launcher {
     input: Entity<TextInput>,
-    apps: Arc<Vec<Application>>,
+    apps: Vec<Application>,
     icons: Vec<Option<PathBuf>>,
     results: Vec<usize>,
     query: String,
@@ -50,11 +49,7 @@ struct Launcher {
 }
 
 impl Launcher {
-    fn new(
-        apps: Arc<Vec<Application>>,
-        icons: Vec<Option<PathBuf>>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn new(apps: Vec<Application>, icons: Vec<Option<PathBuf>>, cx: &mut Context<Self>) -> Self {
         let input = cx.new(TextInput::new);
         let subscription = cx.observe(&input, |this, input, cx| {
             let query = input.read(cx).text().to_owned();
@@ -84,6 +79,20 @@ impl Launcher {
         self.selected = 0;
         self.error = None;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    }
+
+    fn refresh(&mut self, snapshot: catalog::Snapshot, cx: &mut Context<Self>) {
+        let selected = self.results.get(self.selected).map(|&i| &self.apps[i].id);
+        let results = catalog::search(&snapshot.apps, &self.query);
+        let position =
+            selected.and_then(|id| results.iter().position(|&i| snapshot.apps[i].id == *id));
+        self.apps = snapshot.apps;
+        self.icons = snapshot.icons;
+        self.results = results;
+        self.selected = position.unwrap_or(0);
+        self.scroll
+            .scroll_to_item(self.selected, ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -695,11 +704,8 @@ fn main() -> Result<()> {
         ipc::Instance::Primary(server) => server,
     };
     let requests = server.requests.clone();
-    let apps = Arc::new(catalog::discover());
-    let icons = apps
-        .iter()
-        .map(|app| catalog::resolve_icon(app.icon.as_deref()))
-        .collect();
+    let catalogs = catalog::watch();
+    let catalog::Snapshot { apps, icons } = catalogs.recv_blocking()?;
     log::info!("Discovered {} applications", apps.len());
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
@@ -716,6 +722,13 @@ fn main() -> Result<()> {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         let view = cx.new(|cx| Launcher::new(apps, icons, cx));
+        let launcher = view.clone();
+        cx.spawn(async move |cx| {
+            while let Ok(snapshot) = catalogs.recv().await {
+                launcher.update(cx, |view, cx| view.refresh(snapshot, cx));
+            }
+        })
+        .detach();
         let (events, event_receiver) = async_channel::bounded(8);
         cx.set_global(Runtime {
             view,

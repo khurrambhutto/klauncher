@@ -1,7 +1,7 @@
 # Maintainer: Khurram Bhutto <khurrambhutto071@gmail.com>
 # Repackages the release tarball. Update pkgver, then run updpkgsums.
 pkgname=klauncher-bin
-pkgver=0.1.3
+pkgver=0.4.1
 pkgrel=1
 pkgdesc="Native Linux application launcher"
 arch=('x86_64' 'aarch64')
