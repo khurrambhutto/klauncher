@@ -22,6 +22,8 @@ Evidence is saved in [Wayland results](verification/wayland.json) and [XWayland 
 | `src/ipc.rs` | Single-instance lock, private socket, bounded requests and replies |
 | `src/setup.rs` | First-run login autostart and global shortcut, `--setup`, `--remove-setup` |
 | `src/portal.rs` | GlobalShortcuts portal binding and activation forwarding |
+| `src/update.rs` | GitHub release selection, download verification, package installation |
+| `src/update_ui.rs` | Background checks, update popover and restart request |
 | `src/theme.rs` | Design tokens: palettes, derived colors, fonts, text sizes, spacing, radii, component sizes |
 | `src/ui.rs` | Shared components: pills, action buttons, keycaps, toasts |
 | `assets/fonts/` | Bundled Inter font files |

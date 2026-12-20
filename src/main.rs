@@ -5,6 +5,8 @@ mod portal;
 mod setup;
 mod theme;
 mod ui;
+mod update;
+mod update_ui;
 
 use anyhow::{Context as _, Result, bail};
 use catalog::Application;
@@ -22,9 +24,13 @@ use std::{
 };
 use theme::{Theme, font, radius, space, text};
 
-actions!(launcher, [Next, Previous, Launch, Dismiss, Quit]);
+actions!(
+    launcher,
+    [Next, Previous, Launch, Dismiss, ToggleUpdate, Quit]
+);
 
 struct Runtime {
+    restart: std::sync::mpsc::Sender<PathBuf>,
     view: Entity<Launcher>,
     window: Option<WindowHandle<Launcher>>,
     events: async_channel::Sender<portal::Event>,
@@ -41,6 +47,7 @@ struct Launcher {
     selected: usize,
     scroll: UniformListScrollHandle,
     error: Option<String>,
+    updates: update_ui::Updates,
     render_count: u64,
     /// One-time message about desktop setup, such as the shortcut to use.
     notice: Option<ui::Toast>,
@@ -66,6 +73,7 @@ impl Launcher {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             error: None,
+            updates: Default::default(),
             render_count: 0,
             notice: None,
             _input_subscription: subscription,
@@ -74,6 +82,7 @@ impl Launcher {
     }
 
     fn update_results(&mut self, query: String, cx: &mut Context<Self>) {
+        self.updates.open = false;
         self.query = query;
         self.results = catalog::search(&self.apps, &self.query);
         self.selected = 0;
@@ -131,6 +140,7 @@ impl Launcher {
             cx.propagate();
             return;
         }
+        self.updates.open = false;
         self.selected = (self.selected + 1).min(self.results.len().saturating_sub(1));
         // Keep one row below the selection visible so the selection stays clear
         // of the floating action button.
@@ -144,6 +154,7 @@ impl Launcher {
             cx.propagate();
             return;
         }
+        self.updates.open = false;
         self.selected = self.selected.saturating_sub(1);
         self.scroll
             .scroll_to_item(self.selected, ScrollStrategy::Top);
@@ -153,6 +164,11 @@ impl Launcher {
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.read(cx).is_composing() {
             cx.propagate();
+            return;
+        }
+        if self.updates.open {
+            self.updates.open = false;
+            cx.notify();
             return;
         }
         // Like Raycast, the first Escape clears the search and the next one hides.
@@ -166,6 +182,7 @@ impl Launcher {
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.updates.open = false;
         self.notice = None;
         window.remove_window();
         cx.update_global::<Runtime, _>(|runtime, _| runtime.window = None);
@@ -176,6 +193,10 @@ impl Launcher {
     fn launch(&mut self, _: &Launch, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.read(cx).is_composing() {
             cx.propagate();
+            return;
+        }
+        if self.updates.open {
+            self.install_update(cx);
             return;
         }
         let Some(index) = self.results.get(self.selected) else {
@@ -313,6 +334,14 @@ impl Render for Launcher {
             .on_action(cx.listener(Self::previous))
             .on_action(cx.listener(Self::launch))
             .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(|this, _: &ToggleUpdate, _, cx| {
+                if this.input.read(cx).is_composing() || this.updates.available.is_none() {
+                    cx.propagate();
+                } else {
+                    this.updates.open = !this.updates.open;
+                    cx.notify();
+                }
+            }))
             .child(
                 div()
                     .h(theme::size::HEADER_HEIGHT)
@@ -392,13 +421,22 @@ impl Render for Launcher {
                     div()
                         .absolute()
                         .bottom(space::M)
-                        .left(space::M)
+                        .left(if self.updates.available.is_some() {
+                            theme::size::PILL_HEIGHT + space::XL
+                        } else {
+                            space::M
+                        })
                         .child(toast.render(&theme)),
                 )
             })
-            .child(div().absolute().bottom(space::M).right(space::M).child(
-                ui::pill(&theme).child(ui::action_button("Open Application", &["↵"], &theme)),
-            ))
+            .when(!self.updates.open, |root| {
+                root.child(div().absolute().bottom(space::M).right(space::M).child(
+                    ui::pill(&theme).child(ui::action_button("Open Application", &["↵"], &theme)),
+                ))
+            })
+            .when_some(self.updates.available.as_ref(), |root, update| {
+                root.child(self.update_controls(update, theme, cx))
+            })
     }
 }
 
@@ -707,6 +745,7 @@ fn main() -> Result<()> {
     let catalogs = catalog::watch();
     let catalog::Snapshot { apps, icons } = catalogs.recv_blocking()?;
     log::info!("Discovered {} applications", apps.len());
+    let (restart, restarting) = std::sync::mpsc::channel();
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         cx.set_app_identity(setup::APP_ID, "klauncher");
@@ -718,10 +757,12 @@ fn main() -> Result<()> {
             KeyBinding::new("up", Previous, Some("Launcher")),
             KeyBinding::new("enter", Launch, Some("Launcher")),
             KeyBinding::new("escape", Dismiss, Some("Launcher")),
+            KeyBinding::new("ctrl-u", ToggleUpdate, Some("Launcher")),
             KeyBinding::new("ctrl-q", Quit, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         let view = cx.new(|cx| Launcher::new(apps, icons, cx));
+        view.update(cx, Launcher::watch_updates);
         let launcher = view.clone();
         cx.spawn(async move |cx| {
             while let Ok(snapshot) = catalogs.recv().await {
@@ -731,6 +772,7 @@ fn main() -> Result<()> {
         .detach();
         let (events, event_receiver) = async_channel::bounded(8);
         cx.set_global(Runtime {
+            restart,
             view,
             window: None,
             events,
@@ -757,5 +799,10 @@ fn main() -> Result<()> {
         .detach();
     });
     drop(server);
+    if let Ok(path) = restarting.try_recv() {
+        std::process::Command::new(path)
+            .spawn()
+            .context("Restart klauncher")?;
+    }
     Ok(())
 }

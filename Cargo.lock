@@ -2752,8 +2752,11 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "log",
+ "semver",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "unicode-segmentation",
 ]
 

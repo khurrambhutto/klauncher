@@ -6,7 +6,7 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 
 ## Rules for changing the interface
 
-1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, or `src/ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
+1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, `src/ui.rs`, or `src/update_ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
 2. When a design needs a value that no token provides, add the token to `src/theme.rs` and document it here in the same change. Prefer an existing step over a new one.
 3. Build repeated pieces, such as pills, buttons, keycaps, and toasts, in `src/ui.rs`, and use them from the views.
 4. Check both appearances. See [Checking a change](#checking-a-change).
@@ -155,6 +155,10 @@ The empty state centers a 17 px title (`No applications found`) and a 14 px desc
 | `ui::pill(theme)` | The floating container: 40 px, fully rounded, 4 px padding, `surface_raised`, `border()` outline |
 | `ui::action_button(label, keys, theme)` | A 32 px button inside a pill: 13 px label, then its shortcut |
 | `ui::Toast::render(theme)` | A pill with an optional status dot and one truncated line of text |
+
+### Release updates
+
+The update button uses the 40 px pill height for both dimensions and a 20 px outlined circle around the arrow. It sits at the bottom left with the standard 8 px inset. Toasts move one button width plus 8 px to the right. The floating panel above the button uses `size::UPDATE_WIDTH` (320 px), `surface_raised`, row corners and 16 px padding. While open, its action takes over Enter and the Open Application pill disappears.
 
 ## Checking a change
 

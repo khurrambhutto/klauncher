@@ -197,6 +197,7 @@ pub mod size {
     pub const UNDERLINE: Pixels = px(1.);
     pub const ROW_HEIGHT: Pixels = px(44.);
     pub const ICON: Pixels = px(28.);
+    pub const UPDATE_WIDTH: Pixels = px(320.);
     pub const PILL_HEIGHT: Pixels = px(40.);
     pub const BUTTON_HEIGHT: Pixels = px(32.);
     pub const KEYCAP: Pixels = px(20.);
@@ -246,6 +247,7 @@ mod tests {
             ("main.rs", include_str!("main.rs")),
             ("input.rs", include_str!("input.rs")),
             ("ui.rs", include_str!("ui.rs")),
+            ("update_ui.rs", include_str!("update_ui.rs")),
         ];
         for (file, source) in sources {
             for (number, line) in source.lines().enumerate() {

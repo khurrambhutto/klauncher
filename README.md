@@ -20,7 +20,15 @@ Each release also lists SHA-256 checksums. Running a window needs a working Vulk
 
 Flatpak and Snap are not offered. Their sandboxes cannot list and start the applications installed on the host system, which is the launcher's main job.
 
-To upgrade, install the new package the same way. The background process keeps running the old version until you run `klauncher --quit`; the next Alt+Space starts the new one.
+## Updates
+
+klauncher checks GitHub for a newer stable release at startup and every four hours. Failed checks retry after 15 minutes. Checks use `curl` and send no searches or application list. Install `curl` if you use the AppImage or tarball.
+
+When a release is available, click the circled arrow at the bottom left or press Ctrl+U. Choose **What’s New** to read the release notes, **Update & Restart** to install, or Escape to dismiss. Downloads are checked against the release asset’s SHA-256 digest from GitHub.
+
+- Debian and RPM packages use `pkexec` for desktop authorization and install with `dpkg` or `rpm`.
+- Writable AppImages are replaced in place. For tarball installs in `~/.local/bin`, only the launcher executable is replaced.
+- Other installs, including Arch packages and source builds, show **View Release** for manual updates. After upgrading manually, quit the old process with `klauncher --quit` and start klauncher again.
 
 ## First run
 
