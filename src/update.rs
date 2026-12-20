@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     env, fs, io,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -119,6 +119,76 @@ impl Release {
     }
 }
 
+fn installation_path() -> Result<PathBuf> {
+    let exe = env::current_exe()?;
+    if env::var_os("APPDIR").is_some_and(|dir| exe.starts_with(dir)) {
+        crate::setup::executable()
+    } else {
+        Ok(exe)
+    }
+}
+
+pub enum Restart {
+    Show(PathBuf),
+    Background(PathBuf),
+}
+
+pub struct Installation {
+    path: PathBuf,
+    original: (u64, u64),
+}
+
+impl Installation {
+    pub fn current() -> Option<Self> {
+        let path = installation_path().ok()?;
+        let image = path != env::current_exe().ok()?;
+        if !image
+            && path != Path::new("/usr/bin/klauncher")
+            && path != Path::new("/usr/local/bin/klauncher")
+            && !env::var_os("HOME")
+                .is_some_and(|home| path == PathBuf::from(home).join(".local/bin/klauncher"))
+        {
+            return None;
+        }
+        let meta = fs::metadata(if image {
+            &path
+        } else {
+            Path::new("/proc/self/exe")
+        })
+        .ok()?;
+        Some(Self {
+            path,
+            original: (meta.dev(), meta.ino()),
+        })
+    }
+
+    fn replaced(&self) -> bool {
+        let Ok(meta) = fs::symlink_metadata(&self.path) else {
+            return false;
+        };
+        meta.is_file() && meta.mode() & 0o111 != 0 && (meta.dev(), meta.ino()) != self.original
+    }
+
+    // A package manager may still be writing the new file. Check that it
+    // can actually start without opening a window or connecting to our socket.
+    pub async fn wait_for_replacement(&self) -> PathBuf {
+        loop {
+            async_io::Timer::after(std::time::Duration::from_secs(10)).await;
+            if self.ready() {
+                return self.path.clone();
+            }
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.replaced()
+            && Command::new(&self.path)
+                .arg("--help")
+                .output()
+                .is_ok_and(|out| out.status.success() && out.stdout.starts_with(b"klauncher"))
+    }
+}
+
 pub fn check() -> Result<Option<Update>> {
     let out = curl("20").arg(LATEST).output().context("Cannot run curl")?;
     ensure!(
@@ -130,12 +200,7 @@ pub fn check() -> Result<Option<Update>> {
     let Some(version) = release.newer(&Version::parse(env!("CARGO_PKG_VERSION"))?) else {
         return Ok(None);
     };
-    let exe = env::current_exe()?;
-    let path = if env::var_os("APPDIR").is_some_and(|dir| exe.starts_with(dir)) {
-        crate::setup::executable()?
-    } else {
-        exe
-    };
+    let path = installation_path()?;
     let package = Package::detect(&path);
     let asset = package
         .filename(&version, env::consts::ARCH)
@@ -226,6 +291,28 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_executable_replacement_but_ignores_missing_or_incomplete_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("klauncher");
+        fs::write(&path, "original").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let old = fs::File::open(&path).unwrap();
+        let meta = old.metadata().unwrap();
+        let install = Installation {
+            path: path.clone(),
+            original: (meta.dev(), meta.ino()),
+        };
+        assert!(!install.replaced());
+        fs::remove_file(&path).unwrap();
+        assert!(!install.replaced());
+        fs::write(&path, "incomplete").unwrap();
+        assert!(!install.replaced());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(install.replaced());
+        assert!(!install.ready());
+    }
 
     #[test]
     fn only_newer_stable_tags() {

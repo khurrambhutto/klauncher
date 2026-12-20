@@ -28,7 +28,9 @@ When a release is available, click the circled arrow at the bottom left or press
 
 - Debian and RPM packages use `pkexec` for desktop authorization and install with `dpkg` or `rpm`.
 - Writable AppImages are replaced in place. For tarball installs in `~/.local/bin`, only the launcher executable is replaced.
-- Other installs, including Arch packages and source builds, show **View Release** for manual updates. After upgrading manually, quit the old process with `klauncher --quit` and start klauncher again.
+- Other installs, including Arch packages and source builds, show **View Release** for manual updates.
+
+If a package manager or manual upgrade replaces the running executable, klauncher checks for the replacement every 10 seconds and restarts in the background once the window is hidden. This works for `/usr/bin/klauncher`, `/usr/local/bin/klauncher`, `~/.local/bin/klauncher` and AppImages replaced at the same path. Builds through 0.4.2 need one manual restart after an external upgrade. Run `klauncher --quit`, then start klauncher again.
 
 ## First run
 
@@ -86,7 +88,7 @@ klauncher --quit
 klauncher --list [QUERY]    # JSON list of matching applications, without a window
 ```
 
-`--status` reports the actual backend, window activation state, internal input focus, current query, selected result, and setup state. It also shows the open menu, sensitivity and any search storage error. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
+`--status` reports the running version, actual backend, window activation state, internal input focus, current query, selected result, and setup state. It also shows the open menu, sensitivity and any search storage error. Internal input focus can be true while the compositor denies window activation. `launch_error` describes the last application launch failure; command errors use `error` and a nonzero exit code.
 
 ## Build from source
 

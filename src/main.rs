@@ -22,10 +22,7 @@ use input::TextInput;
 use search_state::SearchState;
 use search_ui::{Menu, SearchAction};
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use theme::{Theme, font, radius, space, text};
 
 actions!(
@@ -34,7 +31,7 @@ actions!(
 );
 
 struct Runtime {
-    restart: std::sync::mpsc::Sender<PathBuf>,
+    restart: std::sync::mpsc::Sender<update::Restart>,
     view: Entity<Launcher>,
     window: Option<WindowHandle<Launcher>>,
     events: async_channel::Sender<portal::Event>,
@@ -630,7 +627,7 @@ fn status(cx: &mut App) -> Value {
         })
         .unwrap_or((false, false, false));
     let view = cx.global::<Runtime>().view.read(cx);
-    json!({"pid":std::process::id(), "backend":cx.compositor_name(), "visible":visible,
+    json!({"version":env!("CARGO_PKG_VERSION"), "pid":std::process::id(), "backend":cx.compositor_name(), "visible":visible,
         "active":active,"input_focused":focused,"query":view.query,
         "applications":view.catalog.apps.len(),"matches":view.results.len(),
         "selected":view.selected_app().map(|app| &app.id),
@@ -891,10 +888,15 @@ fn main() -> Result<()> {
         writer.finish();
     }
     drop(server);
-    if let Ok(path) = restarting.try_recv() {
-        std::process::Command::new(path)
-            .spawn()
-            .context("Restart klauncher")?;
+    if let Ok(restart) = restarting.try_recv() {
+        use std::os::unix::process::CommandExt;
+        let (path, mode) = match restart {
+            update::Restart::Show(path) => (path, "--show"),
+            update::Restart::Background(path) => (path, "--background"),
+        };
+        let mut command = std::process::Command::new(path);
+        command.arg(mode);
+        return Err(command.exec()).context("Restart klauncher");
     }
     Ok(())
 }

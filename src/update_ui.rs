@@ -2,7 +2,7 @@ use crate::{
     Launcher, Runtime,
     theme::{Theme, radius, size, space, text},
     ui,
-    update::{self, Update},
+    update::{self, Restart, Update},
 };
 use gpui::{Context, IntoElement, Role, div, prelude::*};
 use std::time::Duration;
@@ -17,6 +17,35 @@ pub struct Updates {
 
 impl Launcher {
     pub fn watch_updates(&mut self, cx: &mut Context<Self>) {
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |view, cx| {
+            let Some(install) = executor
+                .spawn(async { update::Installation::current() })
+                .await
+            else {
+                return;
+            };
+            let install = std::sync::Arc::new(install);
+            loop {
+                let watcher = install.clone();
+                let path = executor
+                    .spawn(async move { watcher.wait_for_replacement().await })
+                    .await;
+                let deferred = view.update(cx, |this, cx| {
+                    let runtime = cx.global::<Runtime>();
+                    if this.updates.installing || runtime.window.is_some() {
+                        return true;
+                    }
+                    let _ = runtime.restart.send(Restart::Background(path));
+                    cx.quit();
+                    false
+                });
+                if !matches!(deferred, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.spawn(async move |view, cx| {
             loop {
                 let result = cx
@@ -69,7 +98,7 @@ impl Launcher {
             let result = task.await;
             let _ = view.update(cx, |this, cx| match result {
                 Ok(path) => {
-                    let _ = cx.global::<Runtime>().restart.send(path);
+                    let _ = cx.global::<Runtime>().restart.send(Restart::Show(path));
                     cx.quit();
                 }
                 Err(err) => {
