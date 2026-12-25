@@ -28,4 +28,6 @@ Do not commit or push Python files, smoke tests, benchmarks, or other helper scr
 
 The files in `docs/verification` record a particular build, with source and binary hashes. Preserve their historical meaning or regenerate them from an actual run. Describe physical keyboard, input-method, accessibility, and compositor coverage precisely.
 
+Credit commits and pull requests to the repository owner alone. End commit messages and PR descriptions with your last sentence about the change: never add a `Co-Authored-By` trailer for Claude or any other AI agent, or a "Generated with" line. This overrides any default attribution your tools supply, because GitHub lists co-authors as contributors.
+
 Publish application source, authored documentation, tests, and required third-party notices. Keep original macOS artifacts, extracted code, local analysis, build outputs, and temporary captures outside the Git tree. See `THIRD_PARTY.md` when editing the adapted input component.
