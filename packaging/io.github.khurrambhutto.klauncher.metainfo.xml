@@ -29,6 +29,13 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.3" date="2026-12-25">
+      <description>
+        <p>Press Ctrl+Shift+V in klauncher to enable Clipboard History. Search, preview, pin and reuse copied text, links, colors, images and file references.</p>
+        <p>Install and enable the included GNOME 50 extension from Clipboard History. GNOME may require signing out and back in after installation.</p>
+        <p>After an external upgrade, klauncher restarts in the background when its window is hidden.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-12-20">
       <description>
         <p>Search by initials, keywords and aliases. Results highlight matches, tolerate typos and learn from successful launches.</p>
