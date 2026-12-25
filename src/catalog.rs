@@ -1,3 +1,4 @@
+use crate::scope;
 use crate::search_state::{self, SearchState, Sensitivity};
 use futures_util::FutureExt;
 use gio::prelude::*;
@@ -111,6 +112,7 @@ pub fn discover() -> Vec<Application> {
 /// Starts an application through GIO, which interprets `Exec` field codes, quoting,
 /// `Terminal=true` and D-Bus activation. The new process inherits the launcher's
 /// standard streams, so no pipe is left waiting for the application to exit.
+/// `scope` keeps the process out of the launcher's cgroup.
 pub fn launch(app: &Application) -> anyhow::Result<()> {
     // GIO refuses to load an entry whose desktop file or program has gone away.
     let info = gio::DesktopAppInfo::from_filename(&app.desktop_file).ok_or_else(|| {
@@ -119,8 +121,7 @@ pub fn launch(app: &Application) -> anyhow::Result<()> {
             app.name
         )
     })?;
-    info.launch_uris(&[], None::<&gio::AppLaunchContext>)?;
-    Ok(())
+    scope::launch(&info, &app.id)
 }
 
 /// The index is built once per GIO snapshot. Each normalized character points

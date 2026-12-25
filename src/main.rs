@@ -4,6 +4,7 @@ mod clipboard_ui;
 mod input;
 mod ipc;
 mod portal;
+mod scope;
 mod search_state;
 mod search_ui;
 mod setup;
