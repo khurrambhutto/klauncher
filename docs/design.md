@@ -140,6 +140,10 @@ Rows keep the same height for all search modes. Use the accent and Inter Medium 
 
 The actions menu replaces the list and keeps the input focused. Each choice uses the row fill, hover, keycaps and spacing from the main list. Alias editing reuses the input, changing its placeholder and accessible name. Escape restores the original query. With no matches the center offers Copy Query and Search Sensitivity, and the primary action becomes Show All.
 
+### Browser profiles
+
+Browser results show the preferred profile or “Browser default” next to the Ctrl+Enter keycaps. The picker reuses the action list, search input and footer. The preferred row has a check mark and a text label. Each circular initial uses `size::ICON` and `text::CAPTION` Medium. `Theme::profile_color` maps the name to one of `#AECAFF`, `#A7E6CA`, `#FFCF98`, `#CCB9FC`, `#FFB9CD`, `#F2E294` with dark surface lettering in both appearances.
+
 ### Toasts
 
 Messages go in the bottom-left pill, not in the list or under the search bar. A toast is one line of 13 px text, truncated at 460 px, with an 8 px status dot:

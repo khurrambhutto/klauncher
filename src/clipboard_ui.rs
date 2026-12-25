@@ -254,7 +254,7 @@ impl Launcher {
     ) {
         self.input.update(cx, |input, cx| {
             input.set_alias_mode(false);
-            input.clipboard_prompt = Some(prompt);
+            input.search_prompt = Some(prompt);
             input.set_text(value, w, cx);
         });
     }

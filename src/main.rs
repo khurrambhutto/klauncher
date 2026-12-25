@@ -4,6 +4,7 @@ mod clipboard_ui;
 mod input;
 mod ipc;
 mod portal;
+mod profiles;
 mod scope;
 mod search_state;
 mod search_ui;
@@ -81,6 +82,8 @@ impl Launcher {
             let query = input.read(cx).text().to_owned();
             if this.clip.open {
                 this.clip_query(query, cx);
+            } else if this.picking_profile() {
+                this.filter_profiles(&query, cx);
             } else if this.editing_alias.is_none() && this.query != query {
                 this.update_results(query, cx);
             }
@@ -147,6 +150,7 @@ impl Launcher {
         self.rerank(selected.clone(), cx);
         // Never retarget an open action menu if its app disappeared.
         if !self.clip.open
+            && !self.picking_profile()
             && self.editing_alias.is_none()
             && self.selected_app().map(|app| &app.id) != selected.as_ref()
         {
@@ -158,7 +162,7 @@ impl Launcher {
         self.clip.reset();
         self.editing_alias = None;
         self.input.update(cx, |input, cx| {
-            input.clipboard_prompt = None;
+            input.search_prompt = None;
             input.set_alias_mode(false);
             input.set_text(&query, window, cx);
         });
@@ -290,13 +294,29 @@ impl Launcher {
             self.open_clipboard(window, cx);
             return;
         }
+        let profile = self
+            .state
+            .preferred_profiles
+            .get(&app.id)
+            .map(|p| p.id.clone());
+        self.launch_app(app, profile, window, cx);
+    }
+
+    fn launch_app(
+        &mut self,
+        app: catalog::Application,
+        profile: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let id = app.id.clone();
         let query = self.query.clone();
         self.error = None;
         self.close(window, cx);
+        let profile_launch = profile.is_some();
         let task = cx
             .background_executor()
-            .spawn(async move { catalog::launch(&app) });
+            .spawn(async move { catalog::launch(&app, profile.as_deref()) });
         cx.spawn(async move |view, cx| {
             let Err(error) = task.await else {
                 let _ = view.update(cx, |this, cx| {
@@ -309,7 +329,14 @@ impl Launcher {
             };
             log::warn!("Launch failed: {error:#}");
             cx.update(|cx| {
+                let restore = profile_launch && cx.global::<Runtime>().window.is_none();
                 if show_window(cx).is_ok() {
+                    if restore && let Some(handle) = cx.global::<Runtime>().window {
+                        let _ = handle.update(cx, |this, window, cx| {
+                            this.set_query(query, window, cx);
+                            this.rerank(Some(id), cx);
+                        });
+                    }
                     let _ = view.update(cx, |this, cx| {
                         this.error = Some(error.to_string());
                         cx.notify();
@@ -453,6 +480,25 @@ impl Render for Launcher {
                     .px(space::XL)
                     .flex()
                     .items_center()
+                    .when(self.picking_profile(), |header| {
+                        header.gap(space::L).child(
+                            div()
+                                .id("profile-back")
+                                .role(Role::Button)
+                                .aria_label("Back to applications")
+                                .size(theme::size::ICON)
+                                .rounded(radius::ICON_FALLBACK)
+                                .bg(theme.selection())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .child("←")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.dismiss(&Dismiss, window, cx)
+                                })),
+                        )
+                    })
                     .child(self.input.clone()),
             )
             .child(if let Some(menu) = &self.menu {

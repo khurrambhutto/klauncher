@@ -36,6 +36,7 @@ Use an isolated display, session bus, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME`, `XDG_
 | --- | --- |
 | `src/main.rs` | Window lifecycle, launcher state, results, actions, command-line entry point |
 | `src/catalog.rs` | GIO application discovery, index, matching, ranking, highlights, icon lookup |
+| `src/profiles.rs` | Browser profile metadata and GIO desktop launch arguments |
 | `src/search_state.rs` | Preferences, successful launch history and local persistence |
 | `src/search_ui.rs` | Search actions, alias editing, result labels, menus and empty state |
 | `src/clipboard/` | History, desktop capture, restoration, GNOME companion installation and encrypted storage |

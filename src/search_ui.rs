@@ -2,6 +2,7 @@
 use crate::{
     Dismiss, Launch, Launcher,
     catalog::{Application, Hit},
+    profiles::{self, Profile},
     search_state::Sensitivity,
     theme::{Theme, radius, size, space, text},
     ui,
@@ -16,6 +17,10 @@ use std::ops::Range;
 #[action(namespace = launcher, no_json)]
 pub enum SearchAction {
     Actions,
+    Profiles,
+    OpenProfile(String, String),
+    PreferProfile,
+    ClearProfile(String),
     Clipboard,
     Clip(crate::clipboard_ui::Action),
     Favorite,
@@ -39,6 +44,8 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(
         [
             ("ctrl-k", Actions),
+            ("ctrl-enter", Profiles),
+            ("ctrl-p", PreferProfile),
             ("ctrl-shift-v", Clipboard),
             ("ctrl-f", Favorite),
             ("ctrl-e", EditAlias),
@@ -63,6 +70,7 @@ impl Choice {
     pub(crate) fn new(label: impl Into<String>, action: SearchAction) -> Self {
         use SearchAction::*;
         let keys: &[_] = match action {
+            Profiles => &["Ctrl", "↵"],
             Clipboard => &["Ctrl", "Shift", "V"],
             Clip(a) => a.keys(),
             Favorite => &["Ctrl", "F"],
@@ -89,7 +97,14 @@ impl Choice {
     }
 }
 
+struct Picker {
+    app_id: String,
+    profiles: Option<Vec<Profile>>,
+    filter: String,
+}
+
 pub struct Menu {
+    picker: Option<Picker>,
     pub title: String,
     choices: Vec<Choice>,
     selected: usize,
@@ -99,6 +114,7 @@ pub struct Menu {
 impl Menu {
     pub(crate) fn new(title: impl Into<String>, choices: Vec<Choice>) -> Self {
         Self {
+            picker: None,
             title: title.into(),
             choices,
             selected: 0,
@@ -142,7 +158,11 @@ impl Menu {
                         div()
                             .id(("choice", i))
                             .role(Role::ListBoxOption)
-                            .aria_label(item.label.clone())
+                            .aria_label(if menu.picker.is_some() && !item.hint.is_empty() {
+                                format!("{}, preferred", item.label)
+                            } else {
+                                item.label.clone()
+                            })
                             .aria_selected(selected)
                             .h(size::ROW_HEIGHT)
                             .w_full()
@@ -154,6 +174,28 @@ impl Menu {
                             .when(selected, |row| row.bg(theme.selection()))
                             .when(!selected, |row| row.hover(|s| s.bg(theme.hover())))
                             .cursor_pointer()
+                            .when(menu.picker.is_some(), |row| {
+                                row.child(
+                                    div()
+                                        .size(size::ICON)
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .text_size(text::CAPTION)
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .bg(Theme::profile_color(item.label.as_str()))
+                                        .text_color(Theme::dark().surface)
+                                        .child(
+                                            item.label
+                                                .chars()
+                                                .next()
+                                                .unwrap_or_default()
+                                                .to_uppercase()
+                                                .to_string(),
+                                        ),
+                                )
+                            })
                             .child(
                                 div()
                                     .flex_1()
@@ -172,6 +214,17 @@ impl Menu {
                             })
                             .child(ui::shortcut(item.keys, &theme))
                             .on_click(cx.listener(move |this, _, window, cx| {
+                                if matches!(action, SearchAction::OpenProfile(..)) {
+                                    let Some(menu) = &mut this.menu else { return };
+                                    if menu.choices.get(i).is_none_or(|c| c.action != action) {
+                                        return;
+                                    }
+                                    if menu.selected != i {
+                                        menu.selected = i;
+                                        cx.notify();
+                                        return;
+                                    }
+                                }
                                 this.search_action(&action, window, cx)
                             }))
                             .into_any_element()
@@ -220,10 +273,12 @@ impl Launcher {
     }
 
     pub fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picker = self.picking_profile();
         self.menu = None;
-        if self.editing_alias.take().is_some() {
+        if self.editing_alias.take().is_some() || picker {
             self.feedback = None;
             self.input.update(cx, |input, cx| {
+                input.search_prompt = None;
                 input.set_alias_mode(false);
                 input.set_text(&self.query, window, cx);
             });
@@ -237,6 +292,15 @@ impl Launcher {
         let mut title = "Search actions".to_string();
         if let Some(app) = self.selected_app() {
             title = format!("Actions for {}", app.name);
+            if profiles::supported(&app.id) {
+                choices.push(Choice::new("Choose Profile…", Profiles));
+                if let Some(pref) = self.state.preferred_profiles.get(&app.id) {
+                    choices.push(
+                        Choice::new("Clear Preferred Profile", ClearProfile(app.id.clone()))
+                            .hint(&pref.name),
+                    );
+                }
+            }
             let favorite = self.state.favorites.contains(&app.id);
             choices.push(Choice::new(
                 if favorite {
@@ -308,7 +372,12 @@ impl Launcher {
         if self.editing_alias.is_some() && !matches!(action, SaveAlias | Cancel) {
             return;
         }
-        if matches!(action, Favorite | EditAlias | Exclude)
+        if self.picking_profile()
+            && !matches!(action, OpenProfile(..) | PreferProfile | Cancel | Actions)
+        {
+            return;
+        }
+        if matches!(action, Favorite | EditAlias | Exclude | Profiles)
             && let Some(menu) = &self.menu
             && !menu.choices.iter().any(|choice| choice.action == *action)
         {
@@ -319,6 +388,27 @@ impl Launcher {
         self.feedback = None;
         let selected = self.selected_app().map(|app| app.id.clone());
         match action {
+            Profiles => self.show_profiles(window, cx),
+            PreferProfile => self.toggle_preferred(cx),
+            ClearProfile(id) => {
+                if selected.as_ref() == Some(id) {
+                    self.state.preferred_profiles.remove(id);
+                    self.persist();
+                    self.close_menu(window, cx);
+                }
+            }
+            OpenProfile(id, key) => {
+                if self.menu.as_ref().and_then(Menu::current).as_ref() != Some(action) {
+                    return;
+                }
+                let Some(app) = self.catalog.apps.iter().find(|a| &a.id == id).cloned() else {
+                    self.feedback = Some(ui::Toast::failure("Browser no longer available"));
+                    cx.notify();
+                    return;
+                };
+                self.close_menu(window, cx);
+                self.launch_app(app, Some(key.clone()), window, cx);
+            }
             Clipboard => self.open_clipboard(window, cx),
             Clip(_) => return,
             Cancel => self.close_menu(window, cx),
@@ -511,6 +601,22 @@ impl Launcher {
     }
 
     pub fn accessory(&self, app: &Application, hit: &Hit, theme: Theme) -> Div {
+        if profiles::supported(&app.id) {
+            let name = self
+                .state
+                .preferred_profiles
+                .get(&app.id)
+                .map_or("Browser default", |p| p.name.as_str());
+            return div()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(space::M)
+                .text_color(theme.text_secondary())
+                .when(self.state.favorites.contains(&app.id), |row| row.child("★"))
+                .child(div().truncate().child(name.to_owned()))
+                .child(ui::shortcut(&["Ctrl", "↵"], &theme));
+        }
         let label = if app.id == crate::catalog::CLIPBOARD_ID {
             "Command"
         } else if self.state.favorites.contains(&app.id) {
@@ -585,6 +691,7 @@ impl Launcher {
     pub fn action_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let primary = if let Some(menu) = &self.menu {
             menu.current().map(|action| match action {
+                SearchAction::OpenProfile(..) => "Open Profile",
                 SearchAction::Recall(_) => "Use Query",
                 SearchAction::Restore(_) => "Restore",
                 SearchAction::SaveAlias => "Save Alias",
@@ -598,6 +705,32 @@ impl Launcher {
             Some("Open")
         };
         let menu = self.menu.is_some();
+        let extra = if let Some(SearchAction::OpenProfile(id, key)) =
+            self.menu.as_ref().and_then(Menu::current)
+        {
+            let preferred = self
+                .state
+                .preferred_profiles
+                .get(&id)
+                .is_some_and(|p| p.id == key);
+            Some((
+                if preferred {
+                    "Clear Preference"
+                } else {
+                    "Set as Preferred"
+                },
+                &["Ctrl", "P"][..],
+                SearchAction::PreferProfile,
+            ))
+        } else if !menu
+            && self
+                .selected_app()
+                .is_some_and(|app| profiles::supported(&app.id))
+        {
+            Some(("Profiles", &["Ctrl", "↵"][..], SearchAction::Profiles))
+        } else {
+            None
+        };
         ui::pill(&theme)
             .absolute()
             .bottom(space::M)
@@ -613,6 +746,19 @@ impl Launcher {
                         .on_click(
                             cx.listener(|this, _, window, cx| this.launch(&Launch, window, cx)),
                         ),
+                )
+            })
+            .when_some(extra, |bar, (label, keys, action)| {
+                bar.child(
+                    ui::action_button(label, keys, &theme)
+                        .id("profile-action")
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.hover()))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.search_action(&action, window, cx)
+                        })),
                 )
             })
             .child(
@@ -645,4 +791,137 @@ fn highlight(label: &str, ranges: &[Range<usize>], theme: Theme) -> StyledText {
     };
     StyledText::new(label.to_owned())
         .with_highlights(ranges.iter().cloned().map(|range| (range, style)))
+}
+
+impl Launcher {
+    pub fn picking_profile(&self) -> bool {
+        self.menu.as_ref().is_some_and(|m| m.picker.is_some())
+    }
+
+    fn show_profiles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(app) = self
+            .selected_app()
+            .filter(|app| profiles::supported(&app.id))
+            .cloned()
+        else {
+            return;
+        };
+        let mut menu = Menu::new(format!("{} · Loading profiles…", app.name), vec![]);
+        menu.picker = Some(Picker {
+            app_id: app.id.clone(),
+            profiles: None,
+            filter: String::new(),
+        });
+        self.menu = Some(menu);
+        self.error = None;
+        self.input.update(cx, |input, cx| {
+            input.search_prompt = Some("Search profiles…");
+            input.set_text("", window, cx);
+        });
+        let id = app.id.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { profiles::discover(&app.id, &app.desktop_file) });
+        cx.spawn(async move |view, cx| {
+            let profiles = task.await;
+            let _ = view.update(cx, |this, cx| {
+                let Some(picker) = this.menu.as_mut().and_then(|m| m.picker.as_mut()) else {
+                    return;
+                };
+                if picker.app_id != id || picker.profiles.is_some() {
+                    return;
+                }
+                picker.profiles = Some(profiles);
+                if let Some(pref) = this.state.preferred_profiles.get_mut(&id)
+                    && let Some(current) =
+                        picker.profiles.iter().flatten().find(|p| p.id == pref.id)
+                    && pref.name != current.name
+                {
+                    pref.name.clone_from(&current.name);
+                    this.persist();
+                }
+                this.rebuild_profiles(cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn filter_profiles(&mut self, query: &str, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.menu else { return };
+        let Some(picker) = &mut menu.picker else {
+            return;
+        };
+        let filter = crate::catalog::query_key(query);
+        if picker.filter != filter {
+            picker.filter = filter;
+            menu.selected = 0;
+            menu.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.rebuild_profiles(cx);
+        }
+    }
+
+    fn rebuild_profiles(&mut self, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.menu else { return };
+        let Some(picker) = &menu.picker else { return };
+        let Some(profiles) = &picker.profiles else {
+            return;
+        };
+        let id = &picker.app_id;
+        let preferred = self.state.preferred_profiles.get(id);
+        menu.choices = profiles
+            .iter()
+            .filter(|p| crate::catalog::query_key(&p.name).contains(&picker.filter))
+            .map(|p| {
+                let choice =
+                    Choice::new(&p.name, SearchAction::OpenProfile(id.clone(), p.id.clone()));
+                if preferred.is_some_and(|pref| pref.id == p.id) {
+                    choice.hint("✓ Preferred")
+                } else {
+                    choice
+                }
+            })
+            .collect();
+        let name = self
+            .catalog
+            .apps
+            .iter()
+            .find(|a| a.id == *id)
+            .map_or(id, |app| &app.name);
+        let status = if profiles.is_empty() {
+            "No profiles found"
+        } else if menu.choices.is_empty() {
+            "No matching profiles"
+        } else {
+            "Choose a profile"
+        };
+        menu.title = format!("{name} · {status}");
+        cx.notify();
+    }
+
+    fn toggle_preferred(&mut self, cx: &mut Context<Self>) {
+        let Some(menu) = &self.menu else { return };
+        let Some(picker) = &menu.picker else { return };
+        let Some(profiles) = &picker.profiles else {
+            return;
+        };
+        let id = &picker.app_id;
+        let Some(SearchAction::OpenProfile(_, key)) = menu.current() else {
+            return;
+        };
+        if !self
+            .state
+            .preferred_profiles
+            .get(id)
+            .is_some_and(|p| p.id == key)
+            && let Some(profile) = profiles.iter().find(|p| p.id == key)
+        {
+            self.state
+                .preferred_profiles
+                .insert(id.clone(), profile.clone());
+        } else {
+            self.state.preferred_profiles.remove(id);
+        }
+        self.persist();
+        self.rebuild_profiles(cx);
+    }
 }

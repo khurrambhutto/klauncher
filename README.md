@@ -76,6 +76,14 @@ With an empty search, favorites come first, followed by suggestions based on rec
 
 Preferences and launch counts are stored in `$XDG_STATE_HOME/klauncher/search.json` (normally `~/.local/state/klauncher/search.json`). History keeps the latest 100 distinct successful queries of up to 512 bytes. To forget searches, counts and recent selections, choose **Actions → Clear Search and Launch History…** and confirm. This keeps favorites, aliases, hidden applications and sensitivity. The window and `--list` use the same saved preferences and ranking.
 
+### Browser profiles
+
+Select a browser and press **Ctrl+Enter** or click **Profiles**. Type to filter profiles, use the arrow keys to select one, and press **Enter** to open it once. **Esc** restores your application search.
+
+Press **Ctrl+P** on a profile to make it the preferred choice for that browser in klauncher. Regular **Enter** on the browser now opens that profile. Press **Ctrl+P** on the preferred profile again, or use **Actions → Clear Preferred Profile**, to restore the browser’s own behavior. If a saved profile disappears, klauncher reports an error so you can choose another.
+
+The picker recognizes standard Linux installations of Helium, Google Chrome, Chromium, Brave, Edge, Vivaldi, Zen and Firefox, including Zen from Flatpak. Custom data directories and some package variants may not be detected. The picker reads local profile metadata when opened. Only the preferred profile’s name and identifier are saved per desktop entry in search preferences. Profile filters stay out of search history.
+
 ### Clipboard History
 
 Search for **Clipboard History** in klauncher, press **Ctrl+Shift+V** in application search, or run `klauncher --clipboard`. Choose **Enable Clipboard History** to start. For a global shortcut, bind `klauncher --clipboard-toggle` in the desktop's keyboard settings. Choose an unused shortcut. klauncher leaves existing bindings alone.

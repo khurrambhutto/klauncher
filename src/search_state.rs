@@ -42,6 +42,7 @@ pub struct SearchState {
     pub favorites: BTreeSet<String>,
     pub excluded: BTreeSet<String>,
     pub aliases: BTreeMap<String, String>,
+    pub preferred_profiles: BTreeMap<String, crate::profiles::Profile>,
     pub sensitivity: Sensitivity,
     pub usage: BTreeMap<String, Usage>,
     pub history: Vec<Recall>,
@@ -221,6 +222,13 @@ mod tests {
         state.excluded.insert("Hidden".into());
         state.aliases.insert("App".into(), "A".into());
         state.favorites.insert("App".into());
+        state.preferred_profiles.insert(
+            "helium.desktop".into(),
+            crate::profiles::Profile {
+                id: "Profile 1".into(),
+                name: "Work".into(),
+            },
+        );
         state.record("App".into(), "Café", 3);
         state.save(&path).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
@@ -235,6 +243,7 @@ mod tests {
         assert!(loaded.favorites.contains("App"));
         assert!(loaded.excluded.contains("Hidden"));
         assert_eq!(loaded.aliases["App"], "A");
+        assert_eq!(loaded.preferred_profiles, state.preferred_profiles);
         fs::write(&path, "broken").unwrap();
         assert!(SearchState::read(&path).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "broken");

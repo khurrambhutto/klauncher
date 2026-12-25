@@ -28,6 +28,13 @@ pub enum Appearance {
 impl Global for Theme {}
 
 impl Theme {
+    pub fn profile_color(name: &str) -> Hsla {
+        const COLORS: [u32; 6] = [0xaecaff, 0xa7e6ca, 0xffcf98, 0xccb9fc, 0xffb9cd, 0xf2e294];
+        let index = name
+            .bytes()
+            .fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize));
+        rgb(COLORS[index % COLORS.len()]).into()
+    }
     /// A swatch is clipboard content, not a theme accent.
     pub fn swatch(value: u32) -> Hsla {
         rgb(value).into()

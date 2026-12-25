@@ -113,7 +113,11 @@ pub fn discover() -> Vec<Application> {
 /// `Terminal=true` and D-Bus activation. The new process inherits the launcher's
 /// standard streams, so no pipe is left waiting for the application to exit.
 /// `scope` keeps the process out of the launcher's cgroup.
-pub fn launch(app: &Application) -> anyhow::Result<()> {
+pub fn launch(app: &Application, profile: Option<&str>) -> anyhow::Result<()> {
+    if let Some(key) = profile {
+        let info = crate::profiles::launch_info(&app.id, &app.desktop_file, key)?;
+        return scope::launch(&info, &app.id);
+    }
     // GIO refuses to load an entry whose desktop file or program has gone away.
     let info = gio::DesktopAppInfo::from_filename(&app.desktop_file).ok_or_else(|| {
         anyhow::anyhow!(
@@ -947,7 +951,7 @@ mod tests {
         target.desktop_file = desktop_file;
 
         let started = std::time::Instant::now();
-        launch(&target).unwrap();
+        launch(&target, None).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
         let pid = loop {
             if let Ok(pid) = std::fs::read_to_string(&marker)
@@ -962,6 +966,6 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
 
         target.desktop_file = PathBuf::from("/nonexistent/klauncher.desktop");
-        assert!(launch(&target).is_err());
+        assert!(launch(&target, None).is_err());
     }
 }
