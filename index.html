@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>klauncher: a fast app launcher for Linux (Wayland and X11)</title>
+<meta name="description" content="A fast, lightweight app launcher for Linux, written in Rust. Press Alt+Space, type a few letters, press Enter. Free, with typo-tolerant search and clipboard history.">
+<link rel="canonical" href="https://khurrambhutto.github.io/klauncher/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#07090d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="klauncher">
+<meta property="og:title" content="klauncher: a fast app launcher for Linux">
+<meta property="og:description" content="A fast, lightweight app launcher for Linux. Free, open source and written in Rust.">
+<meta property="og:url" content="https://khurrambhutto.github.io/klauncher/">
+<meta property="og:image" content="https://khurrambhutto.github.io/klauncher/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The klauncher window listing apps, lit by blue light from a kite">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="menu.css">
+<link rel="stylesheet" href="style.css">
+<script src="menu.js" defer></script>
+<script src="app.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "klauncher",
+  "description": "A fast, lightweight, native app launcher for Linux with typo-tolerant search and clipboard history.",
+  "url": "https://khurrambhutto.github.io/klauncher/",
+  "image": "https://khurrambhutto.github.io/klauncher/img/og.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Linux",
+  "softwareVersion": "0.4.3",
+  "softwareRequirements": "glibc 2.35 or newer, Vulkan driver",
+  "downloadUrl": "https://github.com/khurrambhutto/klauncher/releases/latest",
+  "license": "https://github.com/khurrambhutto/klauncher/blob/main/LICENSE",
+  "sameAs": "https://github.com/khurrambhutto/klauncher",
+  "author": { "@type": "Person", "name": "Khurram Bhutto", "url": "https://github.com/khurrambhutto" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="sail"><path d="M375.8 97.3 Q395.8 96.2 398.2 116.1L413.0 238.2 Q415.4 258.0 396.6 264.8L206.6 332.7 Q193.4 337.4 195.7 323.6L229.7 124.7 Q233.0 105.0 253.0 103.9Z"/></clipPath>
+    <symbol id="kite" viewBox="76 92 344 336">
+      <path d="M199.1 310.4 C195.9 315.0 185.6 328.9 179.8 337.6 C174.0 346.3 169.1 355.0 164.3 362.7 C159.5 370.3 155.4 377.5 151.2 383.5 C146.9 389.6 143.1 394.8 138.8 398.9 C134.6 402.9 130.7 406.1 125.6 408.1 C120.5 410.1 115.4 411.4 108.4 410.9 C101.3 410.4 87.5 406.1 83.3 405.2 A5.0 5.0 0 0 0 80.7 414.8 C85.1 416.2 98.8 421.9 107.1 423.1 C115.3 424.3 123.0 423.8 130.0 421.9 C137.1 420.1 143.5 416.3 149.6 411.8 C155.6 407.4 160.8 401.6 166.2 395.4 C171.6 389.2 176.5 382.1 182.0 374.8 C187.4 367.5 192.8 359.6 199.1 351.5 C205.4 343.4 216.3 330.4 219.8 326.2Z" fill="#1673D9"/>
+      <g clip-path="url(#sail)">
+        <path d="M395.8 96.2 L415.4 258.0 L193.4 337.4 L233.0 105.0Z" fill="#45B4FF"/>
+        <path d="M395.8 96.2 L415.4 258.0 L193.4 337.4Z" fill="#1673D9"/>
+        <path d="M395.8 96.2 L415.4 258.0 L324.2 181.5Z" fill="#8FD8FF"/>
+        <path d="M395.8 96.2 L324.2 181.5 L233.0 105.0Z" fill="#F1FAFF"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+
+<header class="hero">
+  <svg class="light" viewBox="0 0 1600 1100" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="f1" gradientUnits="userSpaceOnUse" x1="800" y1="620" x2="130" y2="760"><stop stop-color="#45b4ff"/><stop offset=".45" stop-color="#2a8be8" stop-opacity=".75"/><stop offset="1" stop-color="#1673d9" stop-opacity="0"/></linearGradient>
+      <linearGradient id="f2" gradientUnits="userSpaceOnUse" x1="800" y1="620" x2="800" y2="130"><stop stop-color="#45b4ff"/><stop offset=".35" stop-color="#1673d9" stop-opacity=".62"/><stop offset="1" stop-color="#0d58ad" stop-opacity="0"/></linearGradient>
+      <linearGradient id="f3" gradientUnits="userSpaceOnUse" x1="800" y1="620" x2="1500" y2="560"><stop stop-color="#e2f6ff"/><stop offset=".45" stop-color="#8fd8ff" stop-opacity=".8"/><stop offset="1" stop-color="#1673d9" stop-opacity="0"/></linearGradient>
+      <linearGradient id="f4" gradientUnits="userSpaceOnUse" x1="800" y1="620" x2="840" y2="1090"><stop stop-color="#1673d9"/><stop offset="1" stop-color="#0a3f80" stop-opacity="0"/></linearGradient>
+    </defs>
+    <path fill="url(#f2)" d="M800 620L-100 190L-100 -100L1700 -100L1700 60Z"/>
+    <path fill="url(#f1)" d="M800 620L-100 190L-100 1180Z"/>
+    <path fill="url(#f3)" d="M800 620L1700 60L1700 940Z"/>
+    <path fill="url(#f4)" d="M800 620L1700 940L1700 1300L-100 1300L-100 1180Z"/>
+  </svg>
+  <nav class="menu" data-ts-menu aria-label="Main">
+    <a href="./" rel="home"><img src="favicon.svg" alt="" width="34" height="34">klauncher</a>
+    <a href="#search">Search</a>
+    <a href="#clipboard">Clipboard</a>
+    <a href="#compare">Compare</a>
+    <a href="https://github.com/khurrambhutto/klauncher">GitHub</a>
+    <a href="#install" data-ts-keep>Install</a>
+  </nav>
+  <div class="offer">
+    <h1>The launcher Linux was missing</h1>
+    <p>klauncher is a fast, lightweight app launcher for Linux. Free and open source.</p>
+    <a class="ts-button" href="#install">Download klauncher</a>
+  </div>
+  <div class="launcher" role="group" aria-label="klauncher demo">
+    <input id="q" type="text" placeholder="Search applications..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" role="combobox" aria-label="Search sample applications" aria-expanded="true" aria-controls="results" aria-autocomplete="list">
+    <p class="label" id="label">Applications</p>
+    <ul id="results" role="listbox" aria-label="Applications">
+      <li id="r0" role="option" aria-selected="true"><img src="icons/firefox.svg" alt="" width="28" height="28"><span class="name">Firefox</span><span class="kind">Application</span></li>
+    </ul>
+    <p class="toast" id="toast" role="status"></p>
+    <button class="open" id="open" type="button">Open <kbd>↵</kbd></button>
+  </div>
+  <div class="tries">
+    <p>Try the demo:</p>
+    <button type="button" data-q="fierfox">fierfox</button>
+    <button type="button" data-q="vsc">vsc</button>
+    <button type="button" data-q="image editor">image editor</button>
+  </div>
+</header>
+
+<main id="main">
+<section id="shortcut" class="shortcut">
+  <div class="keys" aria-hidden="true"><span>Ctrl</span><span>Super</span><span class="on">Alt</span><span class="on space">Space</span><span>Alt Gr</span><span>Ctrl</span></div>
+  <h2>Alt+Space opens it from anywhere</h2>
+</section>
+
+<section id="search" class="search">
+  <div class="copy">
+    <h2>Typos are fine</h2>
+    <p>Type initials, a few letters or a misspelling. klauncher finds the app and remembers your choice.</p>
+  </div>
+  <table>
+    <caption class="vh">What you type and the app klauncher finds</caption>
+    <thead class="vh"><tr><th scope="col">You type</th><th scope="col">klauncher finds</th></tr></thead>
+    <tbody>
+      <tr><td>fierfox</td><td><img src="icons/firefox.svg" alt="" width="56" height="56">Firefox</td></tr>
+      <tr><td>obs</td><td><img src="icons/obs.svg" alt="" width="56" height="56">OBS Studio</td></tr>
+      <tr><td>bldr</td><td><img src="icons/blender.svg" alt="" width="56" height="56">Blender</td></tr>
+      <tr><td>image editor</td><td><img src="icons/gimp.svg" alt="" width="56" height="56">GIMP</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="speed" class="speed">
+  <h2><span class="big">131<small> ms</small></span> <span>and it’s on your screen</span></h2>
+  <details><summary>How we measured it</summary><p>Median of 10 openings with klauncher already running, from the toggle command to the first frame. Release build, Ubuntu, GNOME 50 on Wayland, Intel graphics. GNOME’s opening animation is not included.</p></details>
+</section>
+
+<section id="clipboard" class="clipboard">
+  <div class="copy">
+    <h2>Everything you copied, one search away</h2>
+    <p>Text, links, colors, images and files. Off until you turn it on, and encrypted when saved.</p>
+  </div>
+  <img src="img/clipboard-history.webp" srcset="img/clipboard-history-780.webp 780w, img/clipboard-history.webp 1560w" sizes="(max-width: 1200px) 92vw, 1100px" width="1560" height="1020" loading="lazy" alt="Clipboard History in klauncher with a copied image selected, above commands, colors, an email address and a link">
+</section>
+
+<section class="pair">
+  <div id="actions" class="wide">
+    <h2>Make it yours</h2>
+    <p>Pin favorites, set aliases and hide apps you never open.</p>
+    <div class="crop"><img src="img/actions.webp" srcset="img/actions-780.webp 780w, img/actions.webp 1560w" sizes="(max-width: 860px) 100vw, 780px" width="1560" height="1020" loading="lazy" alt="The actions menu for Firefox, with favorites, aliases, hiding, history and search sensitivity"></div>
+  </div>
+  <div id="profiles">
+    <h2>Pick a browser profile</h2>
+    <p>Go straight to work or personal. Coming in the next release.</p>
+    <div class="crop"><img src="img/browser-profiles.webp" srcset="img/browser-profiles-780.webp 780w, img/browser-profiles.webp 1560w" sizes="(max-width: 860px) 100vw, 780px" width="1560" height="1020" loading="lazy" alt="The profile picker for Firefox, with Personal, Testing and Work"></div>
+  </div>
+</section>
+
+<section id="local" class="local">
+  <svg class="kite" aria-hidden="true" focusable="false"><use href="#kite"/></svg>
+  <h2>Your searches never leave your computer</h2>
+  <p>No account. klauncher only goes online to get its own updates.</p>
+</section>
+
+<section id="compare" class="compare">
+  <h2>Which is the best app launcher for Linux?</h2>
+  <dl>
+    <div class="ours"><dt>klauncher</dt><dd>For opening apps fast, with clipboard history built in</dd></div>
+    <div><dt><a href="https://vicinae.com/">Vicinae</a></dt><dd>For Raycast extensions and many tools in one</dd></div>
+    <div><dt><a href="https://ulauncher.io/">Ulauncher</a></dt><dd>For themes and community extensions</dd></div>
+    <div><dt><a href="https://github.com/davatorium/rofi">Rofi</a></dt><dd>For scripts and switching windows</dd></div>
+    <div><dt><a href="https://albertlauncher.github.io/">Albert</a></dt><dd>For writing your own plugins</dd></div>
+  </dl>
+</section>
+
+<section id="install" class="install">
+  <h2>Install klauncher</h2>
+  <div class="ways">
+    <article id="way-deb" data-tab="Ubuntu and Debian">
+      <h3>Ubuntu and Debian</h3>
+      <div class="cmd"><pre tabindex="0"><code>curl -LO https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher_0.4.3_amd64.deb
+sudo apt install ./klauncher_0.4.3_amd64.deb</code></pre></div>
+      <p>Or download the .deb for <a href="https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher_0.4.3_amd64.deb">Intel and AMD</a> or <a href="https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher_0.4.3_arm64.deb">ARM</a>. Needs Ubuntu 22.04, Debian 12 or later.</p>
+    </article>
+    <article id="way-rpm" data-tab="Fedora">
+      <h3>Fedora</h3>
+      <div class="cmd"><pre tabindex="0"><code>curl -LO https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher-0.4.3-1.x86_64.rpm
+sudo dnf install ./klauncher-0.4.3-1.x86_64.rpm</code></pre></div>
+      <p>Or download the .rpm for <a href="https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher-0.4.3-1.x86_64.rpm">Intel and AMD</a> or <a href="https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher-0.4.3-1.aarch64.rpm">ARM</a>. Needs Fedora 36 or later.</p>
+    </article>
+    <article id="way-arch" data-tab="Arch">
+      <h3>Arch</h3>
+      <div class="cmd"><pre tabindex="0"><code>git clone https://github.com/khurrambhutto/klauncher
+cd klauncher/packaging/aur
+makepkg -si</code></pre></div>
+      <p>Builds a package from the latest release.</p>
+    </article>
+    <article id="way-any" data-tab="Other">
+      <h3>Other</h3>
+      <div class="cmd"><pre tabindex="0"><code>curl -LO https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher-0.4.3-x86_64.AppImage
+chmod +x klauncher-0.4.3-x86_64.AppImage
+./klauncher-0.4.3-x86_64.AppImage</code></pre></div>
+      <p>There is also an <a href="https://github.com/khurrambhutto/klauncher/releases/download/v0.4.3/klauncher-0.4.3-aarch64.AppImage">ARM AppImage</a>. Tarballs and checksums are on the <a href="https://github.com/khurrambhutto/klauncher/releases/latest">release page</a>.</p>
+    </article>
+  </div>
+</section>
+
+<section id="questions" class="questions">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Does it work on Wayland and X11?</summary><p>Yes. We test it on GNOME 50 with Wayland, and on X11 through XWayland. GNOME gets Alt+Space automatically, and KDE Plasma asks you to confirm it. On Hyprland, Sway, i3 and niri, klauncher shows you the line to add. Clipboard History on GNOME needs version 50.</p></details>
+    <details><summary>Is it the fastest app launcher for Linux?</summary><p>It opens in 131 ms on our test computer. We haven’t timed the others on the same machine, so we don’t claim to be the fastest.</p></details>
+    <details><summary>Is it like Raycast for Linux?</summary><p>The window follows Raycast’s design, and it covers apps and clipboard history. It does not run Raycast extensions.</p></details>
+    <details><summary>Can Clipboard History save passwords?</summary><p>It skips common password managers, but no filter catches everything. You can pause it at any time. Clips you don’t pin are deleted after seven days.</p></details>
+    <details><summary>How do I remove it?</summary><p>Run <code>klauncher --remove-setup</code> to undo the shortcut and login entry, then uninstall the package.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/khurrambhutto/klauncher">GitHub</a> <a href="https://github.com/khurrambhutto/klauncher/blob/main/docs/usage.md">User guide</a> <a href="https://github.com/khurrambhutto/klauncher/issues">Report a problem</a> <a href="https://github.com/khurrambhutto/klauncher/blob/main/LICENSE">MIT license</a></p>
+  <p class="fine">App names and logos belong to their owners. Icons from Simple Icons.</p>
+</footer>
+</body>
+</html>
