@@ -4,7 +4,7 @@ This repository contains a native Linux launcher built with Rust and GPUI. The p
 
 ## Before changing behavior
 
-Read [development status](docs/development.md) for code ownership, tested behavior, and open platform gates. Read [the README](README.md) for build, run, and validation commands. The first milestone searches and launches applications; other product features remain unimplemented.
+Read [development status](docs/development.md) for code ownership, tested behavior, and open platform gates. Read [the README](README.md) for build, run, and validation commands. Read [the usage reference](docs/usage.md) before changing search, browser profiles, Clipboard History, or updates, and update it with the behavior.
 
 Keep discovery and search in `src/catalog.rs`, text editing in `src/input.rs`, single-instance control in `src/ipc.rs`, first-run desktop integration in `src/setup.rs`, the GlobalShortcuts portal in `src/portal.rs`, systemd scopes for launched applications in `src/scope.rs`, design tokens in `src/theme.rs`, and shared UI components in `src/ui.rs`.
 

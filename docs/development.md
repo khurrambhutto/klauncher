@@ -68,3 +68,20 @@ Linux GPUI's app-level activate/hide methods are unimplemented in the pinned sou
 - Window positioning follows compositor policy. Layer-shell, multi-monitor placement, blur, and visual fidelity comparisons remain open.
 
 The smoke tests cover this launcher milestone. Broader release checks remain open until each behavior and desktop environment has its own execution evidence.
+
+## Show latency
+
+On an Ubuntu GNOME 50 Wayland machine with Intel graphics, these were the medians over 10 shows of an already running process:
+
+| Build | `--toggle` to first frame on screen |
+| --- | --- |
+| Debug | 573 ms |
+| Release | 131 ms |
+
+In the release build, about 6 ms is the `--toggle` client, about 60 ms is GPUI creating the window, surface, and render pipelines, about 10 ms is the first frame, and about 45 ms is waiting for the compositor's next frame request. GNOME's opening animation is not included. The pinned GPUI cannot hide a Linux window, so each show creates a new window.
+
+Run with `RUST_LOG=klauncher=debug` to log the window-creation and first-frame timings of each show.
+
+## Releases
+
+Pushing a tag such as `v0.1.0` runs [the release workflow](../.github/workflows/release.yml). It builds on Ubuntu 22.04 for x86_64 and aarch64, then publishes the `.deb`, `.rpm`, AppImage, tarball, and checksums to a GitHub release. The tag must match the version in `Cargo.toml`. Running the workflow manually builds the packages as workflow artifacts without publishing.
