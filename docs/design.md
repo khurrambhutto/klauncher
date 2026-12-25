@@ -172,6 +172,12 @@ The empty state centers a 17 px title (`No applications found`) and a 14 px desc
 
 The update button uses the 40 px pill height for both dimensions and a 20 px outlined circle around the arrow. It sits at the bottom left with the standard 8 px inset. Toasts move one button width plus 8 px to the right. The floating panel above the button uses `size::UPDATE_WIDTH` (320 px), `surface_raised`, row corners and 16 px padding. While open, its action takes over Enter and the action pill disappears.
 
+## Application icon
+
+The icon is a blue kite on a near-black tile: something you launch, with a silhouette that stays readable at 16 px. The tile runs from `#2E2E33` to `#0E0E10`, with a lighter rim (`#77777F` to `#3A3A40`) that keeps its edge visible on dark desktops. The sail panels are `#E2F6FF`, `#8FD8FF`, `#45B4FF`, and `#1673D9`, close to the interface accent, and the tail is `#8FD8FF`.
+
+There are two drawings. The scalable SVG in `packaging/icons/hicolor` is the source for the 48 px and larger PNGs. `packaging/klauncher-small.svg` has a larger kite and a thicker tail, and is the source for the 16, 24, and 32 px PNGs. Change both together and export every size again. These colors belong to the artwork, not to `src/theme.rs`.
+
 ## Checking a change
 
 Run formatting, tests, and Clippy as the README describes; `theme::tests` catches literal colors and sizes. Then look at both appearances on the desktop:

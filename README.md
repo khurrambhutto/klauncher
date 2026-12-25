@@ -1,3 +1,5 @@
+<img src="packaging/icons/hicolor/256x256/apps/io.github.khurrambhutto.klauncher.png" alt="klauncher icon: a blue kite on a dark tile" width="128" height="128">
+
 # klauncher
 
 A native Linux application launcher built with Rust and GPUI. Press Alt+Space, type part of an application's name, and press Enter to open it. Open Clipboard History to search and reuse copied items. Recording is off until you enable it.
