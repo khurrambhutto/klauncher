@@ -16,6 +16,8 @@ use std::ops::Range;
 #[action(namespace = launcher, no_json)]
 pub enum SearchAction {
     Actions,
+    Clipboard,
+    Clip(crate::clipboard_ui::Action),
     Favorite,
     EditAlias,
     SaveAlias,
@@ -37,6 +39,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(
         [
             ("ctrl-k", Actions),
+            ("ctrl-shift-v", Clipboard),
             ("ctrl-f", Favorite),
             ("ctrl-e", EditAlias),
             ("ctrl-d", Exclude),
@@ -49,7 +52,7 @@ pub fn bind_keys(cx: &mut App) {
     );
 }
 
-struct Choice {
+pub(crate) struct Choice {
     label: String,
     hint: String,
     keys: &'static [&'static str],
@@ -57,9 +60,11 @@ struct Choice {
 }
 
 impl Choice {
-    fn new(label: impl Into<String>, action: SearchAction) -> Self {
+    pub(crate) fn new(label: impl Into<String>, action: SearchAction) -> Self {
         use SearchAction::*;
         let keys: &[_] = match action {
+            Clipboard => &["Ctrl", "Shift", "V"],
+            Clip(a) => a.keys(),
             Favorite => &["Ctrl", "F"],
             EditAlias => &["Ctrl", "E"],
             Exclude => &["Ctrl", "D"],
@@ -92,7 +97,7 @@ pub struct Menu {
 }
 
 impl Menu {
-    fn new(title: impl Into<String>, choices: Vec<Choice>) -> Self {
+    pub(crate) fn new(title: impl Into<String>, choices: Vec<Choice>) -> Self {
         Self {
             title: title.into(),
             choices,
@@ -257,6 +262,7 @@ impl Launcher {
         } else if !self.query.is_empty() {
             choices.push(Choice::new("Copy Query", CopyQuery));
         }
+        choices.push(Choice::new("Clipboard History", Clipboard));
         choices.push(Choice::new("Search History", History));
         choices.push(
             Choice::new("Hidden Applications", Exclusions)
@@ -293,6 +299,12 @@ impl Launcher {
             cx.propagate();
             return;
         }
+        if self.clip.open {
+            if let Clip(a) = action {
+                self.clip_action(a, window, cx);
+            }
+            return;
+        }
         if self.editing_alias.is_some() && !matches!(action, SaveAlias | Cancel) {
             return;
         }
@@ -307,6 +319,8 @@ impl Launcher {
         self.feedback = None;
         let selected = self.selected_app().map(|app| app.id.clone());
         match action {
+            Clipboard => self.open_clipboard(window, cx),
+            Clip(_) => return,
             Cancel => self.close_menu(window, cx),
             Actions if self.menu.is_some() => self.close_menu(window, cx),
             Actions => self.menu = Some(self.actions_menu()),
@@ -497,7 +511,9 @@ impl Launcher {
     }
 
     pub fn accessory(&self, app: &Application, hit: &Hit, theme: Theme) -> Div {
-        let label = if self.state.favorites.contains(&app.id) {
+        let label = if app.id == crate::catalog::CLIPBOARD_ID {
+            "Command"
+        } else if self.state.favorites.contains(&app.id) {
             "★  Favorite"
         } else if hit.suggested {
             "Suggested"

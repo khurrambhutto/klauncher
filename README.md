@@ -1,6 +1,6 @@
 # klauncher
 
-A native Linux application launcher built with Rust and GPUI. Press Alt+Space, type part of an application's name, and press Enter to open it. Extensions, clipboard history, window management, and AI are future work.
+A native Linux application launcher built with Rust and GPUI. Press Alt+Space, type part of an application's name, and press Enter to open it. Open Clipboard History to search and reuse copied items. Recording is off until you enable it.
 
 ![klauncher showing the application list in the dark appearance](docs/screenshot.png)
 
@@ -76,11 +76,48 @@ With an empty search, favorites come first, followed by suggestions based on rec
 
 Preferences and launch counts are stored in `$XDG_STATE_HOME/klauncher/search.json` (normally `~/.local/state/klauncher/search.json`). History keeps the latest 100 distinct successful queries of up to 512 bytes. To forget searches, counts and recent selections, choose **Actions → Clear Search and Launch History…** and confirm. This keeps favorites, aliases, hidden applications and sensitivity. The window and `--list` use the same saved preferences and ranking.
 
+### Clipboard History
+
+Search for **Clipboard History** in klauncher, press **Ctrl+Shift+V** in application search, or run `klauncher --clipboard`. Choose **Enable Clipboard History** to start. For a global shortcut, bind `klauncher --clipboard-toggle` in the desktop's keyboard settings. Choose an unused shortcut. klauncher leaves existing bindings alone.
+
+| Desktop | Background recording |
+| --- | --- |
+| GNOME 50 on Wayland | In Clipboard History, choose **Install GNOME Extension**. If prompted, sign out and back in. Reopen Clipboard History and choose **Enable Extension**. An already active extension needs no setup. Disable or remove the companion in GNOME Extensions. |
+| Other Wayland compositors | Uses `ext-data-control-v1` or `zwlr_data_control_manager_v1` if advertised. |
+| X11 | Uses XFixes. XWayland may see only a subset of clipboard changes. |
+| Manual capture | With Clipboard History open, press **Ctrl+Shift+V** to save current text explicitly. This also works without a background provider if the window has clipboard access. |
+
+On GNOME 50, klauncher includes the extension and checks its state when Clipboard History opens. No separate download or terminal commands are needed. If user extensions are disabled system-wide, allow them in GNOME Extensions and choose **Check Again**. klauncher never changes the global extensions switch.
+
+Type to search content, names and available source labels. Use ↑/↓ or click to preview a clip. **Enter** or double-click copies and closes the launcher. Paste in the destination with its normal shortcut. klauncher does not send keystrokes to other applications.
+
+| Shortcut inside Clipboard History | Action |
+| --- | --- |
+| Ctrl+K | Actions for the selected clip, including pause and resume |
+| Ctrl+P | Filter by text, link, email, color, image or files |
+| Ctrl+. | Pin or unpin |
+| Ctrl+E | Rename, or submit an empty name to remove the label |
+| Ctrl+Space | Mark or unmark text. Enter copies marked items in marking order with line breaks. |
+| Ctrl+Enter | Copy only the current clip and close |
+| Ctrl+Delete | Delete one entry |
+| Ctrl+Shift+Delete | Choose a time range or delete everything, including pins. Cancel is selected initially. |
+| Escape | Back out of an action, clear filters and search, or return to applications |
+
+**Formats and helpers.** Each entry saves one representation. The capture order prefers file URI lists, then PNG images, then UTF-8 text. File entries reference paths, so moving a file can break the reference. Restoring images or files requires `wl-copy` (wl-clipboard) on Wayland or `xclip` on X11. With Tesseract and English language data installed, use **Recognize Text with Tesseract** on a PNG. Extracted text becomes searchable and can be copied from Actions. Single-line text up to 4096 bytes supports **Edit and Copy**. Hex colors support **Copy RGB** and **Copy HEX**.
+
+**Privacy.** Clipboard History can contain passwords, tokens and private files. It skips recognized sensitive MIME hints and common password manager window classes on GNOME. Window attribution is approximate and other desktops may provide no source. These checks cannot detect every secret. Pause recording for 5 minutes, 15 minutes, an hour or until you resume before copying sensitive data. Manual saves read the current text directly, without source or format exclusions. Clearing history leaves the system clipboard unchanged.
+
+Unpinned clips expire after seven days. The limits are 500 entries and 100 MiB of content, with 1 MiB per text or file list and 10 MiB per PNG. Pins count toward these limits. History uses AES-256-GCM with a random key in the default Secret Service keyring. The encrypted file is `$XDG_STATE_HOME/klauncher/clipboard.v1` (normally under `~/.local/state`). Only recording or pause status and any resume time go in `clipboard.mode`. When the keyring or saved file cannot be opened, **Memory only** appears. The existing file is preserved and clearing that session affects only its in-memory clips. Set `KLAUNCHER_MEMORY_ONLY=1` to skip the keyring and disk history entirely. Clipboard text and clipboard queries are excluded from application search history and `--status`.
+
 ### Command line
 
 ```sh
 klauncher --toggle          # show or hide the window, starting klauncher if needed
 klauncher --query terminal  # show the window with a search
+klauncher --clipboard       # open Clipboard History
+klauncher --clipboard-toggle
+klauncher --clipboard-pause  # pause recording in a running instance
+klauncher --clipboard-resume
 klauncher --background      # start without a window, as the login entry does
 klauncher --hide
 klauncher --status          # JSON: backend, window state, focus, query, setup

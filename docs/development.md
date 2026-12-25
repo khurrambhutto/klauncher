@@ -20,6 +20,16 @@ In isolated application catalogs on GNOME Wayland and XWayland, AT-SPI actions o
 
 A separate virtual X11 display (Xvfb) covered synthetic keys and mouse input in light and dark mode, including aliases, hiding and restoring applications, sensitivity, query copying, clearing history and preserving settings across restart. Replaying an AT-SPI click across a query change targeted the same app after reordering and ignored a result that no longer matched. These checks do not establish physical keyboard, input method, screen reader or native Xorg support. The October verification files above still describe their original build.
 
+### Clipboard History checks on 2026-12-25
+
+The opt-in service runs separately from application search. Its workers handle desktop offers, bounded transfers, thumbnails, keyring access and atomic encrypted storage. The UI receives snapshots and retains the selected entry by ID. GNOME Shell sends an offer to a socket in the private launcher runtime directory. The worker requests one representation only while recording. Control IPC has no command to list or export clipboard content.
+
+- Isolated Xvfb sessions covered synthetic keys, light and dark appearance, background text capture, pinning, search, filtering, rename, pause/resume, clearing, marked text, PNG and file URI round trips. Local Tesseract recognized text in a fixture screenshot. A temporary Secret Service keyring covered encrypted save and reopen.
+- On isolated headless GNOME Shell 50.1, AT-SPI clicks installed the bundled extension and, after restarting the isolated Shell session, enabled it. Shell reported ACTIVE. Reopening the launcher detected the active extension before the first copy, and disabling it externally restored the enable button on reopen. In a separate test, a Shell fixture changed the clipboard while the launcher was hidden. The companion transferred the sample and AT-SPI exposed its row after reopening. The window reported internal input focus but no compositor activation. Real application attribution, physical keyboard behavior and GNOME paste into another application remain unverified.
+- Headless Sway 1.11 exposed both data-control protocols. With Mesa lavapipe and a virtual keyboard, the preferred ext backend captured changes while hidden. Arrow and Enter restored the selected text, verified by wl-paste. Both activation and internal focus were true with the virtual keyboard connected. This does not exercise the wlr-only fallback, Plasma, native Xorg or XWayland clipboard bridging.
+
+Use an isolated display, session bus, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` for recording tests. Set `GSETTINGS_BACKEND=memory`, `KLAUNCHER_SKIP_SETUP=1` and `KLAUNCHER_MEMORY_ONLY=1` unless explicitly testing a temporary keyring. Never use real clipboard data as a fixture.
+
 ## Code ownership
 
 | File | Responsibility |
@@ -28,6 +38,9 @@ A separate virtual X11 display (Xvfb) covered synthetic keys and mouse input in 
 | `src/catalog.rs` | GIO application discovery, index, matching, ranking, highlights, icon lookup |
 | `src/search_state.rs` | Preferences, successful launch history and local persistence |
 | `src/search_ui.rs` | Search actions, alias editing, result labels, menus and empty state |
+| `src/clipboard/` | History, desktop capture, restoration, GNOME companion installation and encrypted storage |
+| `src/clipboard_ui.rs` | Clipboard mode, filters, preview, selection and actions |
+| `packaging/gnome-clipboard/` | Optional GNOME Shell 50 companion embedded in the executable |
 | `src/input.rs` | Text input, selection, clipboard, GPUI input-method interface |
 | `src/ipc.rs` | Single-instance lock, private socket, bounded requests and replies |
 | `src/setup.rs` | First-run login autostart and global shortcut, `--setup`, `--remove-setup` |
@@ -48,7 +61,7 @@ Linux GPUI's app-level activate/hide methods are unimplemented in the pinned sou
 - First-run setup was exercised on GNOME 50 Wayland, reusing an existing custom shortcut, and with an isolated configuration and in-memory GSettings for a fresh GNOME profile, Sway, Hyprland, and portal selection. Portal binding and activation have not been exercised on KDE Plasma or another portal desktop.
 - The search field exposes its role and value through AccessKit. The pinned Unix adapter does not provide the AT-SPI EditableText interface. Full screen-reader input, selected-result announcements, and Orca navigation are incomplete.
 - Physical keyboard input on native Wayland, IME preedit/commit, first-keystroke delivery after a shortcut, clipboard round trips, and mixed-scale displays require dedicated validation. Input rendering also needs long-query horizontal scrolling and a caret blink policy.
-- No native Xorg, Plasma, Hyprland, or Sway session has been exercised. XWayland evidence does not replace those environments.
+- No native Xorg, Plasma, Hyprland or physical Sway session has been exercised. XWayland evidence does not replace those environments.
 - Application launch focus and startup notification need an activation-aware launch context. The current fixture proves process launch and desktop field expansion.
 - Window positioning follows compositor policy. Layer-shell, multi-monitor placement, blur, and visual fidelity comparisons remain open.
 

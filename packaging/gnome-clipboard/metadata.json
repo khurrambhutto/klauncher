@@ -1,0 +1,7 @@
+{
+  "uuid": "clipboard@klauncher.github.io",
+  "name": "klauncher Clipboard",
+  "description": "Offer clipboard changes to the local klauncher process while clipboard history is enabled.",
+  "shell-version": ["50"],
+  "url": "https://github.com/khurrambhutto/klauncher"
+}

@@ -6,7 +6,7 @@ The design follows Raycast 2.10 for macOS. Its sizes, alphas, and type scale wer
 
 ## Rules for changing the interface
 
-1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, `src/ui.rs`, `src/search_ui.rs`, or `src/update_ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
+1. Take every color, size, radius, spacing step, and text size from `src/theme.rs`. A test in that file fails if `src/main.rs`, `src/input.rs`, `src/ui.rs`, `src/search_ui.rs`, `src/clipboard_ui.rs`, or `src/update_ui.rs` contains `rgb(`, `rgba(`, `hsla(`, a literal `px(<number>)`, or a literal font family.
 2. When a design needs a value that no token provides, add the token to `src/theme.rs` and document it here in the same change. Prefer an existing step over a new one.
 3. Build repeated pieces, such as pills, buttons, keycaps, and toasts, in `src/ui.rs`, and use them from the views.
 4. Check both appearances. See [Checking a change](#checking-a-change).
@@ -180,3 +180,11 @@ Run formatting, tests, and Clippy as the README describes; `theme::tests` catche
 - Raycast 2.10 for macOS, frontend CSS and JavaScript, read locally from an untracked copy: sizes and type in `css-CmIIIGWi.css`, theme colors in `contrast-improvement-sYfvmVES.js`, window radius in `main-window-Dqp44VY4.css`, and Raycast's own web rendering of the launcher in `theme-studio-window-B9uAu0-t.css`.
 - Raycast's design principles (fast, simple, delightful) and the reasons for the action bar and the larger search bar: [A fresh look and feel](https://www.raycast.com/blog/a-fresh-look-and-feel).
 - Raycast v2's Liquid Glass redesign and compact mode: [New in Raycast v2](https://manual.raycast.com/new-in-v2).
+
+## Clipboard History
+
+Clipboard History keeps the launcher window, input, typography and keycaps. The back button returns to application search. A type filter sits at the right of the search field. The list uses `size::CLIP_LIST` (41% of the body) and standard result rows. A pinned section precedes recent results. The right pane uses the remaining width for the selected preview and its information. The footer reserves space for recording and storage status alongside the action pill.
+
+`size::SWATCH` is 96 px for the selected color. Small swatches use the keycap size. `Theme::swatch` renders the actual clipboard color in both appearances, with a strong theme border so light and dark samples remain visible. Image thumbnails preserve aspect ratio. Text previews show up to 8192 UTF-8 bytes, with an ellipsis on truncation. Copying uses the full entry.
+
+On GNOME, the empty state presents the next setup action using the shared action button. When there are already saved clips, the same action appears above the list, keeping history accessible during setup. Installation and activation are separate user choices. An active extension removes the setup prompt even before the first copy.

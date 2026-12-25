@@ -36,6 +36,7 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
     alias_mode: bool,
+    pub clipboard_prompt: Option<&'static str>,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -636,7 +637,9 @@ impl Render for TextInput {
             .id("search-input")
             .role(gpui::Role::SearchInput)
             .accessibility_id("launcher-search")
-            .aria_label(if self.alias_mode {
+            .aria_label(if let Some(prompt) = self.clipboard_prompt {
+                prompt
+            } else if self.alias_mode {
                 "Application alias"
             } else {
                 "Search applications"
@@ -696,6 +699,7 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: "".into(),
             alias_mode: false,
+            clipboard_prompt: None,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -714,7 +718,9 @@ impl TextInput {
         self.alias_mode = editing;
     }
     fn placeholder(&self) -> SharedString {
-        if self.alias_mode {
+        if let Some(prompt) = self.clipboard_prompt {
+            prompt
+        } else if self.alias_mode {
             "Enter an alias…"
         } else {
             "Search applications…"

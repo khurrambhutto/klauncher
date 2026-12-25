@@ -136,7 +136,7 @@ impl SearchState {
     }
 }
 
-fn state_path() -> Result<PathBuf> {
+pub(crate) fn state_path() -> Result<PathBuf> {
     let root = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

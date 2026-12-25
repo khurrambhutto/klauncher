@@ -23,6 +23,7 @@ pub struct Application {
     pub icon: Option<String>,
 }
 
+pub const CLIPBOARD_ID: &str = "klauncher:clipboard";
 pub struct Snapshot {
     pub apps: Vec<Application>,
     pub icons: Vec<Option<PathBuf>>,
@@ -478,6 +479,22 @@ pub struct Hit {
 }
 
 impl Snapshot {
+    pub fn add_commands(&mut self) {
+        let command = Application {
+            id: CLIPBOARD_ID.into(),
+            name: "Clipboard History".into(),
+            description: "Find copied text, images and files".into(),
+            generic_name: "Clipboard".into(),
+            keywords: vec!["paste".into(), "clips".into()],
+            executable: String::new(),
+            desktop_file: PathBuf::new(),
+            icon: None,
+        };
+        self.entries.push(Entry::new(&command));
+        self.apps.push(command);
+        self.icons.push(None);
+    }
+
     fn new(apps: Vec<Application>, icons: Vec<Option<PathBuf>>) -> Self {
         let entries = apps.iter().map(Entry::new).collect();
         let mut config = nucleo_matcher::Config::DEFAULT;
@@ -533,6 +550,9 @@ impl Snapshot {
                 continue;
             }
             let favorite = state.favorites.contains(&app.id);
+            if app.id == CLIPBOARD_ID && terms.is_empty() && !favorite {
+                continue;
+            }
             let usage = state.usage.get(&app.id);
             // Frequency grows logarithmically and recency halves after one day.
             // Cap both so learned popularity cannot displace an exact name.

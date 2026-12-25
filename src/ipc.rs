@@ -21,6 +21,11 @@ pub enum Command {
         activation_token: Option<String>,
     },
     Toggle,
+    Clipboard,
+    ClipboardToggle,
+    ClipboardPause {
+        paused: bool,
+    },
     /// Starts the process without a window, or does nothing if it runs.
     Background,
     /// Rereads setup state, for example after `--setup` chose the portal.
@@ -90,7 +95,11 @@ pub fn start(command: &Command) -> Result<Instance> {
     }
     if !matches!(
         command,
-        Command::Show { .. } | Command::Toggle | Command::Background
+        Command::Show { .. }
+            | Command::Toggle
+            | Command::Background
+            | Command::Clipboard
+            | Command::ClipboardToggle
     ) {
         bail!("The launcher is not running");
     }
@@ -156,4 +165,22 @@ pub fn start(command: &Command) -> Result<Instance> {
         path,
         _lock: lock,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn clipboard_commands_round_trip() {
+        for command in [
+            Command::Clipboard,
+            Command::ClipboardToggle,
+            Command::ClipboardPause { paused: true },
+            Command::ClipboardPause { paused: false },
+        ] {
+            let wire = serde_json::to_value(&command).unwrap();
+            let parsed: Command = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), wire);
+        }
+    }
 }

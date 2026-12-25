@@ -28,6 +28,10 @@ pub enum Appearance {
 impl Global for Theme {}
 
 impl Theme {
+    /// A swatch is clipboard content, not a theme accent.
+    pub fn swatch(value: u32) -> Hsla {
+        rgb(value).into()
+    }
     pub fn dark() -> Self {
         Self {
             appearance: Appearance::Dark,
@@ -189,6 +193,8 @@ pub mod size {
     /// Where the window's top edge sits within the free space above and below
     /// it, as in Raycast: the window opens in the upper third of the screen.
     pub const WINDOW_TOP_FRACTION: f32 = 0.27;
+    pub const CLIP_LIST: f32 = 0.41;
+    pub const SWATCH: Pixels = px(96.);
     pub const HEADER_HEIGHT: Pixels = px(68.);
     pub const SEARCH_FIELD_HEIGHT: Pixels = px(36.);
     pub const SEARCH_LINE_HEIGHT: Pixels = px(28.);
@@ -246,6 +252,7 @@ mod tests {
     #[test]
     fn ui_code_uses_tokens() {
         let sources = [
+            ("clipboard_ui.rs", include_str!("clipboard_ui.rs")),
             ("main.rs", include_str!("main.rs")),
             ("input.rs", include_str!("input.rs")),
             ("ui.rs", include_str!("ui.rs")),

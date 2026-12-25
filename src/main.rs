@@ -1,4 +1,6 @@
 mod catalog;
+mod clipboard;
+mod clipboard_ui;
 mod input;
 mod ipc;
 mod portal;
@@ -40,6 +42,7 @@ struct Runtime {
 impl Global for Runtime {}
 
 struct Launcher {
+    clip: clipboard_ui::History,
     input: Entity<TextInput>,
     catalog: Snapshot,
     results: Vec<Hit>,
@@ -63,21 +66,26 @@ struct Launcher {
 
 impl Launcher {
     fn new(
+        clips: std::sync::mpsc::SyncSender<clipboard::Command>,
         mut catalog: Snapshot,
         state: SearchState,
         saves: Option<async_channel::Sender<SearchState>>,
         cx: &mut Context<Self>,
     ) -> Self {
+        catalog.add_commands();
         catalog.apply_aliases(&state);
         let results = catalog.search("", &state);
         let input = cx.new(TextInput::new);
         let subscription = cx.observe(&input, |this, input, cx| {
             let query = input.read(cx).text().to_owned();
-            if this.editing_alias.is_none() && this.query != query {
+            if this.clip.open {
+                this.clip_query(query, cx);
+            } else if this.editing_alias.is_none() && this.query != query {
                 this.update_results(query, cx);
             }
         });
         Self {
+            clip: clipboard_ui::History::new(clips),
             input,
             results,
             catalog,
@@ -132,11 +140,13 @@ impl Launcher {
 
     fn refresh(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
         let selected = self.selected_app().map(|app| app.id.clone());
+        snapshot.add_commands();
         snapshot.apply_aliases(&self.state);
         self.catalog = snapshot;
         self.rerank(selected.clone(), cx);
         // Never retarget an open action menu if its app disappeared.
-        if self.editing_alias.is_none()
+        if !self.clip.open
+            && self.editing_alias.is_none()
             && self.selected_app().map(|app| &app.id) != selected.as_ref()
         {
             self.menu = None;
@@ -144,8 +154,10 @@ impl Launcher {
     }
 
     fn set_query(&mut self, query: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.clip.reset();
         self.editing_alias = None;
         self.input.update(cx, |input, cx| {
+            input.clipboard_prompt = None;
             input.set_alias_mode(false);
             input.set_text(&query, window, cx);
         });
@@ -243,6 +255,9 @@ impl Launcher {
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.clip.open {
+            self.set_query(String::new(), window, cx);
+        }
         self.updates.open = false;
         self.notice = None;
         window.remove_window();
@@ -270,6 +285,10 @@ impl Launcher {
             self.set_query(String::new(), window, cx);
             return;
         };
+        if app.id == catalog::CLIPBOARD_ID {
+            self.open_clipboard(window, cx);
+            return;
+        }
         let id = app.id.clone();
         let query = self.query.clone();
         self.error = None;
@@ -391,6 +410,9 @@ impl Launcher {
 impl Render for Launcher {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_count += 1;
+        if self.clip.open {
+            return self.render_clipboard(cx).into_any_element();
+        }
         let theme = *Theme::global(cx);
         div()
             .id("launcher")
@@ -500,13 +522,19 @@ impl Render for Launcher {
                     root.child(self.update_controls(update, theme, cx))
                 })
             })
+            .into_any_element()
     }
 }
 
 fn hide_window(cx: &mut App) {
     let window = cx.update_global::<Runtime, _>(|runtime, _| runtime.window.take());
     if let Some(window) = window {
-        let _ = window.update(cx, |_, window, _| window.remove_window());
+        let _ = window.update(cx, |view, window, cx| {
+            if view.clip.open {
+                view.set_query(String::new(), window, cx);
+            }
+            window.remove_window()
+        });
     }
 }
 
@@ -629,7 +657,8 @@ fn status(cx: &mut App) -> Value {
     let view = cx.global::<Runtime>().view.read(cx);
     json!({"version":env!("CARGO_PKG_VERSION"), "pid":std::process::id(), "backend":cx.compositor_name(), "visible":visible,
         "active":active,"input_focused":focused,"query":view.query,
-        "applications":view.catalog.apps.len(),"matches":view.results.len(),
+        "clipboard_open":visible && view.clip.open,"clipboard_enabled":view.clip.state.enabled,"clipboard_paused":view.clip.state.paused,
+        "applications":view.catalog.apps.len().saturating_sub(1),"matches":view.results.len(),
         "selected":view.selected_app().map(|app| &app.id),
         "menu":view.menu.as_ref().map(|menu| &menu.title),
         "sensitivity":view.state.sensitivity, "storage_error":view.storage_error,
@@ -701,6 +730,31 @@ fn handle_command(command: ipc::Command, cx: &mut App) -> Value {
                 });
             }
         }
+        ipc::Command::Clipboard | ipc::Command::ClipboardToggle => {
+            if matches!(command, ipc::Command::ClipboardToggle)
+                && cx.global::<Runtime>().window.is_some()
+                && cx.global::<Runtime>().view.read(cx).clip.open
+            {
+                hide_window(cx);
+            } else {
+                if let Err(error) = show_window(cx) {
+                    return json!({"error":error.to_string()});
+                }
+                if let Some(window) = cx.global::<Runtime>().window {
+                    let _ = window.update(cx, |view, w, cx| view.open_clipboard(w, cx));
+                }
+            }
+        }
+        ipc::Command::ClipboardPause { paused: p } => {
+            let clip = &cx.global::<Runtime>().view.read(cx).clip;
+            if !clip.state.enabled {
+                return json!({"error":"Enable Clipboard History in klauncher first"});
+            }
+            if clip.send.try_send(clipboard::Command::Pause(p)).is_err() {
+                return json!({"error":"Clipboard service busy"});
+            }
+            return json!({"requested":true});
+        }
         ipc::Command::Toggle => {
             if cx.global::<Runtime>().window.is_some() {
                 hide_window(cx);
@@ -729,7 +783,7 @@ fn parse_args() -> Result<Option<ipc::Command>> {
         command = match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to clear or hide, Ctrl+K for actions, Ctrl+H for history, Ctrl+Q to quit.\nClicking outside the window hides it.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
+                    "klauncher — native application launcher\n\nUsage: klauncher [--show | --toggle | --hide | --background | --status | --quit]\n       klauncher --clipboard | --clipboard-toggle | --clipboard-pause | --clipboard-resume\n       klauncher --install-clipboard-extension\n       klauncher --query TEXT\n       klauncher --list [QUERY]\n       klauncher --setup | --remove-setup\n\nKeyboard: type to search, ↑/↓ to select, Enter to open, Esc to clear or hide, Ctrl+K for actions, Ctrl+H for history, Ctrl+Q to quit.\nClicking outside the window hides it.\n\nThe first run sets up Alt+Space and starts klauncher at login. --setup repeats\nthat, and --remove-setup reverts it. --background starts without a window."
                 );
                 return Ok(None);
             }
@@ -750,6 +804,17 @@ fn parse_args() -> Result<Option<ipc::Command>> {
                 query: None,
                 activation_token: std::env::var("XDG_ACTIVATION_TOKEN").ok(),
             },
+            "--install-clipboard-extension" => {
+                clipboard::extension::install()?;
+                println!(
+                    "Installed klauncher Clipboard for GNOME Shell 50. Sign out and back in, then enable klauncher Clipboard in Extensions."
+                );
+                return Ok(None);
+            }
+            "--clipboard" => ipc::Command::Clipboard,
+            "--clipboard-toggle" => ipc::Command::ClipboardToggle,
+            "--clipboard-pause" => ipc::Command::ClipboardPause { paused: true },
+            "--clipboard-resume" => ipc::Command::ClipboardPause { paused: false },
             "--toggle" => ipc::Command::Toggle,
             "--background" => ipc::Command::Background,
             "--setup" => {
@@ -808,6 +873,9 @@ fn main() -> Result<()> {
         ipc::Instance::Primary(server) => server,
     };
     let requests = server.requests.clone();
+    let clipboard = clipboard::Service::start();
+    let clips = clipboard.send.clone();
+    let updates = clipboard.updates.clone();
     let catalogs = catalog::watch();
     let catalog = catalogs.recv_blocking()?;
     log::info!("Discovered {} applications", catalog.apps.len());
@@ -837,7 +905,15 @@ fn main() -> Result<()> {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         search_ui::bind_keys(cx);
-        let view = cx.new(|cx| Launcher::new(catalog, state, saves, cx));
+        clipboard_ui::bind_keys(cx);
+        let view = cx.new(|cx| Launcher::new(clips, catalog, state, saves, cx));
+        let launcher = view.clone();
+        cx.spawn(async move |cx| {
+            while let Ok(state) = updates.recv().await {
+                launcher.update(cx, |view, cx| view.clip_update(state, cx));
+            }
+        })
+        .detach();
         let launcher = view.clone();
         cx.spawn(async move |cx| {
             while let Ok(error) = storage_reports.recv().await {
@@ -884,6 +960,7 @@ fn main() -> Result<()> {
         })
         .detach();
     });
+    clipboard.finish();
     if let Some(writer) = writer {
         writer.finish();
     }
