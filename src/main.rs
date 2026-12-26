@@ -653,6 +653,7 @@ fn launcher_bounds(cx: &App) -> Bounds<Pixels> {
 
 fn show_window(cx: &mut App) -> Result<()> {
     let started = Instant::now();
+    cx.global::<Runtime>().view.read(cx).check_updates_on_open();
     if let Some(window) = cx.global::<Runtime>().window
         && window
             .update(cx, |view, window, cx| {

@@ -8,6 +8,7 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    time::{Duration, SystemTime},
 };
 use tempfile::NamedTempFile;
 
@@ -189,6 +190,17 @@ impl Installation {
     }
 }
 
+/// Shortest time between a check and another one caused by opening the window.
+/// GitHub allows 60 unauthenticated requests per hour from one address.
+const OPEN_INTERVAL: Duration = Duration::from_secs(10 * 60);
+
+/// Uses wall-clock time so that time spent suspended counts. A clock that
+/// moved backwards makes a check due.
+pub fn due_on_open(checked: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(checked)
+        .map_or(true, |age| age >= OPEN_INTERVAL)
+}
+
 pub fn check() -> Result<Option<Update>> {
     let out = curl("20").arg(LATEST).output().context("Cannot run curl")?;
     ensure!(
@@ -312,6 +324,18 @@ mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(install.replaced());
         assert!(!install.ready());
+    }
+
+    #[test]
+    fn opening_checks_again_only_after_the_interval() {
+        let checked = SystemTime::now();
+        assert!(!due_on_open(checked, checked));
+        assert!(!due_on_open(
+            checked,
+            checked + OPEN_INTERVAL - Duration::from_secs(1)
+        ));
+        assert!(due_on_open(checked, checked + OPEN_INTERVAL));
+        assert!(due_on_open(checked, checked - Duration::from_secs(1)));
     }
 
     #[test]

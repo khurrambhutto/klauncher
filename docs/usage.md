@@ -84,7 +84,7 @@ Unpinned clips expire after seven days. The limits are 500 entries and 100 MiB o
 
 ## Updates
 
-klauncher checks GitHub for a newer stable release at startup and every four hours. Failed checks retry after 15 minutes. Checks use `curl` and send no searches or application list. Install `curl` if you use the AppImage or tarball.
+klauncher checks GitHub for a newer stable release at startup, every four hours, and when you open the window if the last check was at least 10 minutes ago. Failed checks retry after 15 minutes, or sooner if you open the window. Checks use `curl` and send no searches or application list. Install `curl` if you use the AppImage or tarball.
 
 When a release is available, click the circled arrow at the bottom left or press Ctrl+U. Choose **What’s New** to read the release notes, **Update & Restart** to install, or Escape to dismiss. Downloads are checked against the release asset’s SHA-256 digest from GitHub.
 

@@ -4,8 +4,9 @@ use crate::{
     ui,
     update::{self, Restart, Update},
 };
+use futures_util::FutureExt as _;
 use gpui::{Context, IntoElement, Role, div, prelude::*};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
 pub struct Updates {
@@ -13,9 +14,19 @@ pub struct Updates {
     pub open: bool,
     installing: bool,
     error: Option<String>,
+    /// Wakes the check loop when the window opens.
+    opened: Option<async_channel::Sender<()>>,
 }
 
 impl Launcher {
+    /// Asks for a check when the window opens. The check loop skips it if
+    /// the last one was recent.
+    pub fn check_updates_on_open(&self) {
+        if let Some(opened) = &self.updates.opened {
+            let _ = opened.try_send(());
+        }
+    }
+
     pub fn watch_updates(&mut self, cx: &mut Context<Self>) {
         let executor = cx.background_executor().clone();
         cx.spawn(async move |view, cx| {
@@ -46,8 +57,11 @@ impl Launcher {
             }
         })
         .detach();
+        let (sender, opened) = async_channel::bounded(1);
+        self.updates.opened = Some(sender);
         cx.spawn(async move |view, cx| {
             loop {
+                let checked = SystemTime::now();
                 let result = cx
                     .background_executor()
                     .spawn(async { update::check() })
@@ -56,10 +70,8 @@ impl Launcher {
                 if view
                     .update(cx, |this, cx| match result {
                         Ok(update) if !this.updates.installing && !this.updates.open => {
-                            this.updates = Updates {
-                                available: update,
-                                ..Default::default()
-                            };
+                            this.updates.available = update;
+                            this.updates.error = None;
                             cx.notify();
                         }
                         Err(err) => log::warn!("Update check: {err:#}"),
@@ -69,9 +81,20 @@ impl Launcher {
                 {
                     break;
                 }
-                cx.background_executor()
+                let mut timer = cx
+                    .background_executor()
                     .timer(Duration::from_secs(delay))
-                    .await;
+                    .fuse();
+                loop {
+                    futures_util::select_biased! {
+                        _ = timer => break,
+                        _ = opened.recv().fuse() => {
+                            if update::due_on_open(checked, SystemTime::now()) {
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         })
         .detach();
